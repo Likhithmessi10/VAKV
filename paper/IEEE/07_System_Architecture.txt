@@ -1,0 +1,8 @@
+[FIGURE 1 HERE]
+Figure 1. Overall architecture of the VAKV middleware integrated with HuggingFace Transformers.
+
+As illustrated in Fig. 1, VAKV comprises four decoupled core components:
+1. HuggingFace Transformer Engine: Executes physical model forward passes.
+2. VAKV Interceptor & Reconstructor: Captures and re-assembles past_key_values tuples.
+3. Virtual Memory Manager: Maintains block page tables and computes PyTorch attention utility scores.
+4. Multi-Tier Physical Storage: Manages Hot Tier (VRAM), Warm Tier (CPU DRAM), and Cold Tier (4-bit INT4 NVMe Disk).

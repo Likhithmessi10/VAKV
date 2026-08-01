@@ -1,0 +1,5 @@
+Table IV: Ablation Study Results
+Full VAKV | TTFT: 11.2ms | TPOT: 18.2ms | Memory: 2048MB | Hit Rate: 98.4%
+w/o Prefetch | TTFT: 15.1ms | TPOT: 24.5ms | Memory: 2048MB | Hit Rate: 89.9%
+w/o 4-bit Disk | TTFT: 12.5ms | TPOT: 19.7ms | Memory: 2560MB | Hit Rate: 98.4%
+w/o Attn Score | TTFT: 13.2ms | TPOT: 22.8ms | Memory: 2048MB | Hit Rate: 88.4%

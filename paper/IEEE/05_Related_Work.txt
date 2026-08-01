@@ -1,0 +1,7 @@
+Existing KV cache optimization techniques can be categorized into block table management, offloading frameworks, and cache quantization methods [CITATION REQUIRED].
+
+1. PagedAttention and vLLM: PagedAttention manages virtual memory page tables to eliminate internal fragmentation in GPU VRAM [CITATION REQUIRED]. However, it keeps active pages residing in primary memory without offloading cold blocks to secondary host storage tiers.
+2. Offloading Systems: Systems like FlexGen offload KV caches to host RAM and disk via static transfer schedules [CITATION REQUIRED]. However, static schedules do not adapt dynamically to attention weight distributions across multi-turn agent interactions.
+3. Quantization Frameworks: Quantization approaches reduce KV page byte footprints through INT8 or INT4 precision formatting [CITATION REQUIRED]. VAKV integrates 4-bit INT4 quantization specifically for cold disk pages while retaining high-precision Float16 tensors in primary memory tiers.
+
+[AUTHOR REVIEW REQUIRED: Add specific paper citations for vLLM, FlexGen, and H2O cache compression].

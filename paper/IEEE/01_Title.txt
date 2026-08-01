@@ -1,0 +1,5 @@
+1. VAKV: Real Hardware PyTorch Adaptive Memory Virtualization Middleware for Long-Horizon LLM Serving (RECOMMENDED)
+2. Attention-Guided Virtual KV Cache Tiering for Scalable Multi-Turn LLM Agents
+3. Virtual Adaptive Key-Value Memory: Dynamic PyTorch Tensor Paging Across GPU, DRAM, and Disk
+4. Bounding Primary Memory Footprints in Long-Context LLM Inference via Tiered KV Virtualization
+5. VAKV: Virtual Memory Management for Long-Horizon Large Language Model Agent Serving

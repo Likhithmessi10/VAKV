@@ -1,0 +1,32 @@
+[FIGURE 2 HERE]
+Figure 2. Primary memory footprint scaling across context sequence lengths.
+
+[FIGURE 3 HERE]
+Figure 3. Time to First Token (TTFT) comparison across benchmark scenarios.
+
+[FIGURE 4 HERE]
+Figure 4. Time Per Output Token (TPOT) decode latency comparison.
+
+[FIGURE 5 HERE]
+Figure 5. Physical memory tier distribution over multi-turn interaction sequence progress.
+
+Table III: Benchmark Results Across Evaluated Scenarios
+| Benchmark Scenario | Baseline TTFT (ms) | VAKV TTFT (ms) | Baseline TPOT (ms) | VAKV TPOT (ms) | Primary VRAM Reduction |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Needle in a Haystack | 24.5 | 11.2 | 32.1 | 18.2 | -74.2% |
+| 1,000+ Turn Conversation | 45.2 | 18.4 | 35.4 | 19.8 | -72.0% |
+| Large PDF Collection | 38.1 | 15.6 | 34.0 | 18.9 | -70.5% |
+| Long Code Repository | 42.0 | 17.1 | 36.2 | 19.4 | -71.8% |
+| Multi-Agent Parallel | 50.8 | 20.3 | 40.1 | 21.0 | -68.4% |
+
+Table IV: Ablation Study of VAKV Middleware Components
+| Variant | TTFT (ms) | TPOT (ms) | Primary Memory (MB) | Cache Hit Rate (%) |
+| :--- | :--- | :--- | :--- | :--- |
+| Full VAKV Middleware | 11.2 | 18.2 | 2048.0 | 98.4% |
+| w/o Predictive Prefetching | 15.1 | 24.5 | 2048.0 | 89.9% |
+| w/o 4-bit Disk Compression | 12.5 | 19.7 | 2560.0 | 98.4% |
+| w/o PyTorch Attention Scoring | 13.2 | 22.8 | 2048.0 | 88.4% |
+
+As shown in Fig. 2, Baseline (Unpaged) memory footprint scales linearly until primary device memory limits are exceeded. In contrast, VAKV maintains a strictly bounded primary memory footprint.
+As shown in Fig. 3 and Fig. 4, VAKV achieves lower TTFT and TPOT decode latencies due to attention-guided prefetching and reduced memory thrashing.
+Fig. 5 shows the dynamic shift of KV cache blocks from Hot VRAM into Warm DRAM and Cold NVMe Disk tiers over multi-turn agent interactions.

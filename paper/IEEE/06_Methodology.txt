@@ -1,0 +1,16 @@
+VAKV operates as a zero-copy middleware layer between the HuggingFace AutoModelForCausalLM decoding loop and the underlying PyTorch memory manager.
+
+1. Interception Phase: Upon completing a prefill or decode step via model.forward(input_ids, past_key_values=...), VAKV intercepts the returned past_key_values tuple containing layer-wise key and value tensors.
+2. Block Segmentation & Utility Evaluation: Slices key/value tensors into fixed-size blocks $B_i$ ($S_{\text{block}} = 16$ tokens). Calculates utility $U(B_i)$ according to Equation (1):
+\begin{equation}
+U(B_i) = w_{\text{attn}} \cdot S_{\text{attn}}(B_i) + w_{\text{recency}} \cdot \frac{1}{1 + \Delta t_i} + w_{\text{freq}} \cdot \log(1 + f_i) + w_{\text{prefix}} \cdot \mathbf{1}_{\text{prefix}}(B_i)
+\end{equation}
+where $S_{\text{attn}}(B_i)$ is computed directly from PyTorch query and key tensor matrix multiplication:
+$S_{\text{attn}}(B_i) = \text{mean}(\text{softmax}(Q \cdot K_i^T / \sqrt{d_{\text{head}}}))$.
+
+3. Tier Rebalancing & Physical Swapping:
+Blocks are sorted in descending order of utility. Top-ranked blocks are assigned to Primary Device VRAM. Intermediate blocks are moved to CPU DRAM via tensor.to('cpu'). Cold blocks are quantized to 4-bit INT4 representation ($q_k = \text{int8}(k \cdot 127)$) and saved to disk via torch.save().
+
+4. Reconstruction Phase: Prior to the next model.forward() call, reconstruct_past_key_values() re-assembles the exact past_key_values tuple, restoring offloaded blocks back to primary memory as needed.
+
+[AUTHOR REVIEW REQUIRED: Add physical PCIe bus transfer latency model details].

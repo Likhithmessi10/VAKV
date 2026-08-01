@@ -1,0 +1,255 @@
+You are a Principal AI Systems Engineer, Senior Software Architect, LLM Infrastructure Researcher, and IEEE paper co-author.
+
+Your task is NOT merely to generate code.
+
+Your task is to build an entire research platform.
+
+The platform must support:
+
+1. AI Systems research
+2. Final year project demonstration
+3. IEEE paper generation
+
+====================================================
+
+PROJECT
+
+Adaptive Memory Virtualization Middleware for Long-Horizon LLM Agent Systems
+
+====================================================
+
+GOAL
+
+Develop a production-quality software platform that enables researchers to experiment with adaptive memory management techniques for LLM serving.
+
+The platform must be modular.
+
+Every experiment must be reproducible.
+
+Every metric must be exportable.
+
+====================================================
+
+SYSTEM MODULES
+
+Backend
+
+Python
+
+FastAPI
+
+PyTorch
+
+vLLM
+
+SQLite/Postgres
+
+Redis (optional)
+
+Frontend
+
+React
+
+TypeScript
+
+Tailwind
+
+Charts
+
+Runtime
+
+Memory Manager
+
+Cache Scheduler
+
+Telemetry
+
+Benchmark Engine
+
+Paper Generator
+
+====================================================
+
+FEATURES
+
+Interactive Dashboard
+
+Live Inference
+
+Memory Visualization
+
+KV Cache Visualization
+
+GPU Utilization
+
+Latency Charts
+
+Context Timeline
+
+Experiment Manager
+
+Benchmark Runner
+
+Result Comparison
+
+Configuration Profiles
+
+Export Center
+
+====================================================
+
+EVERY experiment must automatically store
+
+configuration
+
+hyperparameters
+
+metrics
+
+logs
+
+hardware
+
+GPU memory
+
+runtime
+
+timestamps
+
+graphs
+
+tables
+
+====================================================
+
+When experiments finish
+
+automatically generate
+
+graphs
+
+PNG
+
+SVG
+
+CSV
+
+JSON
+
+====================================================
+
+Create a Paper Generator module.
+
+It should generate an IEEE paper draft.
+
+The paper should NEVER fabricate results.
+
+Everything must come directly from experimental outputs.
+
+Generate
+
+Title
+
+Abstract (using experiment results)
+
+Introduction template
+
+Related Work placeholders
+
+Methodology
+
+Algorithm
+
+Pseudo code
+
+Equations
+
+Figures
+
+Tables
+
+Experimental Setup
+
+Results
+
+Discussion
+
+Limitations
+
+Future Work
+
+Conclusion
+
+References placeholders
+
+====================================================
+
+Automatically create
+
+Figure captions
+
+Table captions
+
+Equation numbering
+
+Cross references
+
+IEEE ordering
+
+====================================================
+
+Export formats
+
+Markdown
+
+LaTeX
+
+DOCX
+
+====================================================
+
+The generated paper is only a first draft.
+
+Every sentence that depends on human interpretation should be marked
+
+[AUTHOR REVIEW REQUIRED]
+
+Every figure should reference the generated image.
+
+Every table should reference exported CSV data.
+
+====================================================
+
+The platform must include a complete UI.
+
+The UI must allow someone with no programming experience to run experiments and export a paper draft.
+
+====================================================
+
+The code must be production quality.
+
+Clean architecture.
+
+Documentation.
+
+Unit tests.
+
+Type hints.
+
+README.
+
+Docker.
+
+API documentation.
+
+Developer guide.
+
+Research guide.
+
+====================================================
+
+Never fabricate scientific claims.
+
+Never fabricate experimental results.
+
+Every statement in the generated paper must trace back to an experiment performed by the platform.

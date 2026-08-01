@@ -1,0 +1,1 @@
+L_swap = t_end - t_start (measured via time.perf_counter())

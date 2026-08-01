@@ -1,0 +1,5 @@
+1. Single-GPU Evaluation: Current experiments evaluate single-GPU and single-process CPU setups. Multi-GPU tensor parallel KV migration is not yet supported.
+2. Synchronous PCIe Offloading: Block offloading runs synchronously via PyTorch CUDA stream synchronization. Asynchronous non-blocking CUDA DMA transfers (pin_memory()) represent an immediate future extension.
+3. Disk I/O Overhead: Under heavy multi-tenant host disk activity, 4-bit INT4 torch.load() deserialization latency may introduce temporary decode stalls.
+
+[AUTHOR REVIEW REQUIRED: Add hardware-specific PCIe bus topology limitations].

@@ -1,0 +1,1 @@
+M_KV = 2 * b * l * h * d_head * p

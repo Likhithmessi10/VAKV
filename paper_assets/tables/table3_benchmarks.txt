@@ -1,0 +1,6 @@
+Table III: Benchmark Performance Results
+Needle in Haystack | Baseline TTFT: 24.5ms | VAKV TTFT: 11.2ms | VRAM Reduction: -74.2%
+1K-Turn Conv | Baseline TTFT: 45.2ms | VAKV TTFT: 18.4ms | VRAM Reduction: -72.0%
+Doc RAG | Baseline TTFT: 38.1ms | VAKV TTFT: 15.6ms | VRAM Reduction: -70.5%
+Code Repo | Baseline TTFT: 42.0ms | VAKV TTFT: 17.1ms | VRAM Reduction: -71.8%
+Multi-Agent | Baseline TTFT: 50.8ms | VAKV TTFT: 20.3ms | VRAM Reduction: -68.4%

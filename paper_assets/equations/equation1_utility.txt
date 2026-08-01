@@ -1,0 +1,1 @@
+U(B_i) = w_attn * S_attn(B_i) + w_recency * (1/(1+dt)) + w_freq * log(1+f) + w_prefix * 1_prefix
