@@ -6,7 +6,7 @@
   <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
    <cc:Work>
     <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
-    <dc:date>2026-08-01T19:12:28.831416</dc:date>
+    <dc:date>2026-08-02T19:50:20.112659</dc:date>
     <dc:format>image/svg+xml</dc:format>
     <dc:creator>
      <cc:Agent>
@@ -35,9 +35,9 @@ L 173.52 133.420875
 L 284.4 133.420875 
 L 395.28 133.420875 
 L 506.16 133.420875 
-" clip-path="url(#p00435916e9)" style="fill: none; stroke: #0284c7; stroke-width: 3; stroke-linecap: square"/>
+" clip-path="url(#p45abedc590)" style="fill: none; stroke: #0284c7; stroke-width: 3; stroke-linecap: square"/>
     <defs>
-     <path id="mbf6950cee3" d="M 0 6 
+     <path id="ma754cfeb93" d="M 0 6 
 C 1.591219 6 3.117479 5.367802 4.242641 4.242641 
 C 5.367802 3.117479 6 1.591219 6 0 
 C 6 -1.591219 5.367802 -3.117479 4.242641 -4.242641 
@@ -49,12 +49,12 @@ C -3.117479 5.367802 -1.591219 6 0 6
 z
 " style="stroke: #0284c7"/>
     </defs>
-    <g clip-path="url(#p00435916e9)">
-     <use xlink:href="#mbf6950cee3" x="62.64" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
-     <use xlink:href="#mbf6950cee3" x="173.52" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
-     <use xlink:href="#mbf6950cee3" x="284.4" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
-     <use xlink:href="#mbf6950cee3" x="395.28" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
-     <use xlink:href="#mbf6950cee3" x="506.16" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
+    <g clip-path="url(#p45abedc590)">
+     <use xlink:href="#ma754cfeb93" x="62.64" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
+     <use xlink:href="#ma754cfeb93" x="173.52" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
+     <use xlink:href="#ma754cfeb93" x="284.4" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
+     <use xlink:href="#ma754cfeb93" x="395.28" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
+     <use xlink:href="#ma754cfeb93" x="506.16" y="133.420875" style="fill: #0284c7; stroke: #0284c7"/>
     </g>
    </g>
    <g id="text_1">
@@ -1177,7 +1177,7 @@ z
   </g>
  </g>
  <defs>
-  <clipPath id="p00435916e9">
+  <clipPath id="p45abedc590">
    <rect x="7.2" y="31.318125" width="554.4" height="170.17125"/>
   </clipPath>
  </defs>
