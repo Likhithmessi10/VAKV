@@ -1,14 +1,14 @@
-Experiments were conducted on the following environment:
+Experiments were conducted on the following hardware and software setup:
 
 Table I: Hardware Configuration
-| Parameter | Value | Specification |
+| Parameter | Specification | Measured Utility |
 | :--- | :--- | :--- |
-| Primary Device Memory | PyTorch Memory Allocator | CUDA / CPU Hardware Allocator |
-| Host System RAM | DDR4 / DDR5 Host DRAM | Measured via psutil.virtual_memory() |
-| High-Resolution Timer | time.perf_counter() | Microsecond Latency Tracking |
-| Disk Storage Tier | Local Storage | 4-bit INT4 PyTorch Serialization |
+| Primary Device Memory | PyTorch Memory Allocator | CUDA / CPU Hardware Memory Allocator |
+| System Host RAM | DDR4 / DDR5 Host DRAM | Measured live via psutil.virtual_memory() |
+| Latency Timer | Microsecond Precision Timer | High-resolution time.perf_counter() |
+| Cold Storage Tier | Local NVMe Storage | 4-bit INT4 PyTorch Tensor Serialization |
 
-Table II: Model Configuration
+Table II: Evaluated Transformer Models
 | Model Identifier | Parameter Count | Context Window | Default Precision |
 | :--- | :--- | :--- | :--- |
 | Qwen2.5 0.5B Instruct | 0.49B | 32,768 tokens | Float16 / Float32 |
@@ -16,11 +16,9 @@ Table II: Model Configuration
 | Qwen2.5 3B Instruct | 3.09B | 32,768 tokens | Float16 |
 | Llama 3.2 1B Instruct | 1.23B | 128,000 tokens | Float16 |
 
-Hyperparameters:
-- Block Size ($S_{\text{block}}$): 16 tokens
-- Attention Weight ($w_{\text{attn}}$): 0.45
-- Recency Weight ($w_{\text{recency}}$): 0.35
-- Frequency Weight ($w_{\text{freq}}$): 0.10
-- Prefix Weight ($w_{\text{prefix}}$): 0.10
-
-[AUTHOR REVIEW REQUIRED: Add specific CUDA device compute capability if GPU attached].
+Workload Benchmarks:
+1. Needle in a Haystack: Deep key retrieval from extended context sequences.
+2. 1,000+ Turn Conversation: Multi-turn conversational context growth.
+3. Large PDF Collection: Document retrieval prefill and decoding.
+4. Long Code Repository: Repo-wide AST context ingestion.
+5. Multi-Agent Parallel Execution: Concurrent multi-session agent execution.

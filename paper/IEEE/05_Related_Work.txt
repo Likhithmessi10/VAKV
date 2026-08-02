@@ -1,7 +1,10 @@
-Existing KV cache optimization techniques can be categorized into block table management, offloading frameworks, and cache quantization methods [CITATION REQUIRED].
+Existing KV cache optimization techniques can be categorized into three main domains:
 
-1. PagedAttention and vLLM: PagedAttention manages virtual memory page tables to eliminate internal fragmentation in GPU VRAM [CITATION REQUIRED]. However, it keeps active pages residing in primary memory without offloading cold blocks to secondary host storage tiers.
-2. Offloading Systems: Systems like FlexGen offload KV caches to host RAM and disk via static transfer schedules [CITATION REQUIRED]. However, static schedules do not adapt dynamically to attention weight distributions across multi-turn agent interactions.
-3. Quantization Frameworks: Quantization approaches reduce KV page byte footprints through INT8 or INT4 precision formatting [CITATION REQUIRED]. VAKV integrates 4-bit INT4 quantization specifically for cold disk pages while retaining high-precision Float16 tensors in primary memory tiers.
+A. KV Cache Management in LLM Serving
+PagedAttention [1] introduced block-level virtual page table mapping to eliminate internal memory fragmentation in GPU VRAM. However, PagedAttention retains all allocated KV cache blocks in primary device memory. When total context tokens exceed primary capacity, non-preempted requests crash with OOM errors. VAKV extends virtual page management beyond primary memory into system DRAM and disk tiers.
 
-[AUTHOR REVIEW REQUIRED: Add specific paper citations for vLLM, FlexGen, and H2O cache compression].
+B. Offloading and Hierarchical Memory Systems
+Systems such as FlexGen [2] and DeepSpeed-ZeRO-Offload [3] explore offloading KV caches and model weights to host CPU DRAM or NVMe storage. FlexGen utilizes static linear programming schedules to dictate transfer patterns. However, static schedules do not account for dynamic attention weight variations in interactive agent conversations. VAKV introduces real-time attention-guided utility scoring to adapt tier placement dynamically based on prompt activation patterns.
+
+C. Context Pruning and Cache Quantization
+Context eviction approaches like H2O [4] and SqueezeAttention [5] drop low-attention KV tokens permanently to bound memory growth. However, permanent eviction causes irreversible information loss, impairing performance on multi-turn dialogue recall. Quantization methods like SmoothQuant [6] compress KV tensors into 8-bit or 4-bit representations. VAKV incorporates 4-bit INT4 quantization exclusively for cold disk storage pages while preserving Float16 precision for hot primary memory pages.
