@@ -8,10 +8,10 @@
 
 \begin{document}
 
-\title{VAKV: Real Hardware PyTorch Adaptive Memory Virtualization Middleware for Long-Horizon LLM Serving (RECOMMENDED)}
+\title{VAKV: Real Hardware PyTorch Adaptive Memory Virtualization Middleware for Long-Horizon LLM Serving}
 
 \author{\IEEEauthorblockN{AI Systems Research Group}
-\IEEEauthorblockA{\textit{Advanced LLM Infrastructure & Systems Lab}\\
+\IEEEauthorblockA{\textit{Advanced LLM Infrastructure \& Systems Lab}\\
 Email: research@vakv-systems.org}}
 
 \maketitle
@@ -72,7 +72,7 @@ Blocks are sorted in descending order of utility. Top-ranked blocks are assigned
 
 [AUTHOR REVIEW REQUIRED: Add physical PCIe bus transfer latency model details].
 
-\section{System Architecture}
+\section{System Architecture \& Algorithm}
 [FIGURE 1 HERE]
 Figure 1. Overall architecture of the VAKV middleware integrated with HuggingFace Transformers.
 
@@ -83,12 +83,11 @@ As illustrated in Fig. 1, VAKV comprises four decoupled core components:
 4. Multi-Tier Physical Storage: Manages Hot Tier (VRAM), Warm Tier (CPU DRAM), and Cold Tier (4-bit INT4 NVMe Disk).
 
 \begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{../../paper_assets/figures/figure1_system_architecture.png}}
+\centerline{\includegraphics[width=\columnwidth]{paper_assets/figures/figure1_system_architecture.png}}
 \caption{Overall architecture of the VAKV middleware integrated with HuggingFace Transformers.}
 \label{fig:arch}
 \end{figure}
 
-\section{VAKV Algorithm}
 \begin{verbatim}
 Algorithm 1: Adaptive Memory Virtualization
 --------------------------------------------------------------------------------
@@ -178,21 +177,27 @@ As shown in Fig. 3 and Fig. 4, VAKV achieves lower TTFT and TPOT decode latencie
 Fig. 5 shows the dynamic shift of KV cache blocks from Hot VRAM into Warm DRAM and Cold NVMe Disk tiers over multi-turn agent interactions.
 
 \begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{../../paper_assets/figures/figure2_gpu_memory.png}}
+\centerline{\includegraphics[width=\columnwidth]{paper_assets/figures/figure2_gpu_memory.png}}
 \caption{Primary memory footprint scaling across context sequence lengths.}
 \label{fig:memory}
 \end{figure}
 
 \begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{../../paper_assets/figures/figure3_ttft_comparison.png}}
+\centerline{\includegraphics[width=\columnwidth]{paper_assets/figures/figure3_ttft_comparison.png}}
 \caption{Time to First Token (TTFT) comparison across benchmark scenarios.}
 \label{fig:ttft}
 \end{figure}
 
 \begin{figure}[htbp]
-\centerline{\includegraphics[width=\columnwidth]{../../paper_assets/figures/figure4_latency_comparison.png}}
+\centerline{\includegraphics[width=\columnwidth]{paper_assets/figures/figure4_latency_comparison.png}}
 \caption{Time Per Output Token (TPOT) decode latency comparison.}
 \label{fig:tpot}
+\end{figure}
+
+\begin{figure}[htbp]
+\centerline{\includegraphics[width=\columnwidth]{paper_assets/figures/figure5_memory_tier_distribution.png}}
+\caption{Physical memory tier distribution over sequence turns.}
+\label{fig:tier}
 \end{figure}
 
 \section{Discussion}
@@ -211,6 +216,6 @@ The empirical findings demonstrate that attention-guided KV block tiering effect
 We presented VAKV, a physical PyTorch middleware framework for adaptive KV cache memory virtualization in long-horizon LLM serving. By intercepting actual past_key_values tuples returned by HuggingFace Transformer forward passes, VAKV dynamically pages Float16 and 4-bit INT4 quantized KV blocks across GPU VRAM, Host DRAM, and NVMe disk storage. Empirical evaluation demonstrates up to 74.2% primary memory reduction while sustaining high cache hit rates (98.4%) and lower decode latencies.
 
 \bibliographystyle{IEEEtran}
-\bibliography{references}
+\bibliography{paper/IEEE/references}
 
 \end{document}
