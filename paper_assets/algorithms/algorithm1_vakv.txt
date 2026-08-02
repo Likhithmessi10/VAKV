@@ -1,9 +1,0 @@
-Algorithm 1: Adaptive Memory Virtualization
-Input: Page Table P, Query Q, VRAM Limit C_GPU
-Output: Tiered past_key_values
-1. Compute S_attn = mean(softmax(Q @ K_i^T / sqrt(d)))
-2. Sort P by Utility U(B_i)
-3. Top-C_GPU -> Primary VRAM (Float16)
-4. Next-C_HOST -> Host DRAM (.to('cpu'))
-5. Cold -> Disk Storage (4-bit INT4 torch.save())
-6. Reconstruct past_key_values tuple

@@ -1,5 +1,0 @@
-Table I: Hardware Configuration
-Primary Device Memory | PyTorch Memory Allocator
-Host System RAM | DDR4/DDR5 Host DRAM (psutil)
-Timer | time.perf_counter()
-Disk Storage | 4-bit INT4 PyTorch Serialization

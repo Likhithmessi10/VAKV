@@ -1,7 +1,0 @@
-Figure 1 details the overall VAKV system architecture, illustrating the zero-copy interception pipeline.
-
-As illustrated in Fig. 1, VAKV comprises four decoupled core components:
-1. HuggingFace Transformer Engine: Executes physical model prefill and decode passes.
-2. VAKV Interceptor & Reconstructor: Intercepts and restores past_key_values tuples.
-3. Virtual Memory Manager: Maintains virtual block page tables and evaluates utility scores U(B_i).
-4. Multi-Tier Physical Storage: Manages Hot Tier (VRAM), Warm Tier (CPU DRAM), and Cold Tier (4-bit INT4 NVMe Disk).

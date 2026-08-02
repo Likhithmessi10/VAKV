@@ -1,5 +1,0 @@
-Table II: Evaluated Transformer Models
-Qwen2.5 0.5B Instruct | 0.49B | 32k window
-Qwen2.5 1.5B Instruct | 1.54B | 32k window
-Qwen2.5 3B Instruct | 3.09B | 32k window
-Llama 3.2 1B Instruct | 1.23B | 128k window

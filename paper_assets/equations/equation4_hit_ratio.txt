@@ -1,1 +1,0 @@
-Hit_Ratio = (Cache_Hits / Total_Requests) * 100

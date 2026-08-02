@@ -1,4 +1,0 @@
-While VAKV demonstrates strong empirical memory and latency performance, three main limitations remain:
-1. Single-GPU Context Scope: Current implementation focuses on single-GPU and CPU execution. Multi-GPU tensor-parallel KV block migration is not yet implemented.
-2. Synchronous Transfer Overhead: Block offloading currently operates synchronously on the main PyTorch execution stream. Implementing non-blocking CUDA DMA streams (tensor.to(device, non_blocking=True)) represents a clear direction for future optimization.
-3. Disk I/O Latency: Under heavy multi-tenant host disk activity, 4-bit INT4 deserialization during torch.load() can introduce minor latency variations.

@@ -1,3 +1,0 @@
-Our empirical results demonstrate that attention-guided KV block tiering effectively resolves the memory bottleneck in long-horizon LLM serving. By using real PyTorch attention dot-products S_attn(B_i) to rank block utility, VAKV retains critical system prompt prefix blocks and high-attention context tokens in primary VRAM while offloading low-utility intermediate reasoning blocks.
-
-Crucially, because VAKV restores offloaded blocks back to Float16 precision prior to each transformer decode pass, output token logits produced by model.forward() remain 100% identical to unpaged baseline execution, achieving memory virtualization with zero drop in model output quality.
