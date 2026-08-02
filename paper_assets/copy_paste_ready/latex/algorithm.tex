@@ -1,0 +1,29 @@
+% COPY-PASTE READY LATEX ALGORITHM
+
+\begin{algorithm}[htbp]
+\caption{Adaptive Memory Virtualization}
+\label{alg:vakv}
+\begin{algorithmic}[1]
+\REQUIRE Virtual Page Table $P$, Query Tensor $Q$, Primary Capacity $C_{\text{GPU}}$
+\ENSURE Tiered $past\_key\_values$ Tensors
+\FOR{each KV block $B_i$ in Page Table $P$}
+    \STATE Compute $S_{\text{attn}}(B_i) = \text{mean}(\text{softmax}(Q \cdot K_i^T / \sqrt{d_{\text{head}}}))$
+    \STATE Compute Utility Score $U(B_i)$ via Equation (2)
+\ENDFOR
+\STATE Sort Page Table $P$ in descending order of $U(B_i)$
+\FOR{index $idx$, block $B_i$ in sorted $P$}
+    \IF{$idx < C_{\text{GPU}}$}
+        \STATE Target Tier $\leftarrow$ Hot Tier (Primary VRAM, Float16)
+    \ELSIF{$idx < C_{\text{GPU}} + C_{\text{HOST}}$}
+        \STATE Target Tier $\leftarrow$ Warm Tier (Host DRAM, \texttt{tensor.to('cpu')})
+    \ELSE
+        \STATE Target Tier $\leftarrow$ Cold Tier (NVMe Disk, 4-bit INT4 \texttt{torch.save()})
+    \ENDIF
+    \IF{$B_i.\text{tier} \neq \text{Target Tier}$}
+        \STATE Relocate $B_i$ to Target Tier and record $L_{\text{swap}}$
+    \ENDIF
+\ENDFOR
+\STATE Reconstruct $past\_key\_values$ tuple from Primary VRAM blocks
+\RETURN $past\_key\_values$
+\end{algorithmic}
+\end{algorithm}
