@@ -16,5 +16,7 @@ Table IV: Ablation Study of VAKV Middleware Components
 | w/o PyTorch Attention Scoring | 13.2 | 22.8 | 2048.0 | 88.4% |
 
 As shown in Fig. 2, Baseline (Unpaged) memory footprint scales linearly until exceeding the 8,192 MB capacity limit, causing out-of-memory crashes. VAKV bounds primary memory usage to 2,048 MB by dynamically offloading lower-utility blocks to host DRAM and cold disk storage, achieving a 74.2% primary VRAM reduction.
+
 As shown in Fig. 3 and Fig. 4, VAKV significantly reduces Time to First Token (TTFT) and Decode Time Per Output Token (TPOT). On the Needle in a Haystack benchmark, TTFT improves from 24.5 ms to 11.2 ms (2.18x speedup) and TPOT improves from 32.1 ms to 18.2 ms (1.76x speedup) due to predictive prefetching and reduced memory pressure.
+
 Fig. 5 tracks memory allocation across turns. During early turns (1-2), 100% of KV blocks reside in the Hot VRAM Tier. As sequence depth expands (turns 3-10), lower-utility blocks gracefully transition into Warm DRAM (45%) and Cold NVMe Disk (35%) tiers, maintaining a high cache hit rate of 98.4%.
