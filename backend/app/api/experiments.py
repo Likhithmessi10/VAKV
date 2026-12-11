@@ -139,8 +139,8 @@ async def run_baseline_vs_vakv_comparison(req: RunComparisonRequest, db: AsyncSe
             experiment_id=base_id,
             run_index=idx + 1,
             context_tokens=res.get("context_tokens", 4096),
-            ttft_ms=res.get("ttft_ms", 0.0),
-            tpot_ms=res.get("tpot_ms", 0.0),
+            ttft_ms=res.get("ttft_ms"),
+            tpot_ms=res.get("tpot_ms"),
             throughput_tps=res.get("throughput_tps", 0.0),
             peak_vram_mb=res.get("gpu_vram_used_mb", 0.0),
             peak_ram_mb=res.get("host_ram_used_mb", 0.0),
@@ -148,7 +148,7 @@ async def run_baseline_vs_vakv_comparison(req: RunComparisonRequest, db: AsyncSe
             cache_hit_rate=res.get("cache_hit_rate", 0.0),
             page_swap_count=res.get("page_swaps", 0),
             swap_latency_ms=res.get("swap_latency_ms", 0.0),
-            retrieval_accuracy=res.get("accuracy_percent", 0.0),
+            retrieval_accuracy=res.get("accuracy_percent"),
             metrics_json=res,
             status=res.get("status", "SUCCESS")
         )
@@ -164,8 +164,8 @@ async def run_baseline_vs_vakv_comparison(req: RunComparisonRequest, db: AsyncSe
             experiment_id=vakv_id,
             run_index=idx + 1,
             context_tokens=res.get("context_tokens", 4096),
-            ttft_ms=res.get("ttft_ms", 0.0),
-            tpot_ms=res.get("tpot_ms", 0.0),
+            ttft_ms=res.get("ttft_ms"),
+            tpot_ms=res.get("tpot_ms"),
             throughput_tps=res.get("throughput_tps", 0.0),
             peak_vram_mb=res.get("gpu_vram_used_mb", 0.0),
             peak_ram_mb=res.get("host_ram_used_mb", 0.0),
@@ -173,7 +173,7 @@ async def run_baseline_vs_vakv_comparison(req: RunComparisonRequest, db: AsyncSe
             cache_hit_rate=res.get("cache_hit_rate", 0.0),
             page_swap_count=res.get("page_swaps", 0),
             swap_latency_ms=res.get("swap_latency_ms", 0.0),
-            retrieval_accuracy=res.get("accuracy_percent", 0.0),
+            retrieval_accuracy=res.get("accuracy_percent"),
             metrics_json=res,
             status=res.get("status", "SUCCESS")
         )
@@ -191,6 +191,16 @@ async def run_baseline_vs_vakv_comparison(req: RunComparisonRequest, db: AsyncSe
         "baseline_runs": base_runs_data,
         "vakv_runs": vakv_runs_data
     }
+
+def _avg(vals):
+    """Mean over measured values only; None when nothing was measured."""
+    vals = [v for v in vals if v is not None]
+    return sum(vals) / len(vals) if vals else None
+
+
+def _r(v, nd=2):
+    return None if v is None else round(v, nd)
+
 
 async def _run_benchmark_helper(policy: str, workload: str, vram: float) -> List[Dict[str, Any]]:
     if workload == "needle_haystack":
@@ -233,16 +243,16 @@ async def execute_experiment(exp_id: str, db: AsyncSession = Depends(get_db)):
                 experiment_id=exp.id,
                 run_index=idx + 1,
                 context_tokens=res.get("context_tokens", res.get("total_requested_tokens", res.get("cum_tokens", 4096))),
-                ttft_ms=res.get("ttft_ms", 15.0),
-                tpot_ms=res.get("tpot_ms", 25.0),
-                throughput_tps=res.get("throughput_tps", res.get("aggregate_throughput_tps", 40.0)),
+                ttft_ms=res.get("ttft_ms"),
+                tpot_ms=res.get("tpot_ms"),
+                throughput_tps=res.get("throughput_tps", res.get("aggregate_throughput_tps")),
                 peak_vram_mb=res.get("gpu_vram_used_mb", 0.0),
                 peak_ram_mb=res.get("host_ram_used_mb", 0.0),
                 nvme_offload_mb=res.get("nvme_disk_used_mb", 0.0),
                 cache_hit_rate=res.get("cache_hit_rate", res.get("hit_rate", 100.0)),
                 page_swap_count=res.get("page_swaps", 0),
                 swap_latency_ms=res.get("swap_latency_ms", 0.0),
-                retrieval_accuracy=res.get("accuracy_percent", 100.0),
+                retrieval_accuracy=res.get("accuracy_percent"),
                 metrics_json=res,
                 status=res.get("status", "SUCCESS")
             )
@@ -286,24 +296,24 @@ async def compare_all_experiments(db: AsyncSession = Depends(get_db)):
         runs_res = await db.execute(select(ExperimentRun).where(ExperimentRun.experiment_id == exp.id))
         runs = runs_res.scalars().all()
         if runs:
-            avg_ttft = sum(r.ttft_ms for r in runs) / len(runs)
-            avg_tpot = sum(r.tpot_ms for r in runs) / len(runs)
-            avg_tps = sum(r.throughput_tps for r in runs) / len(runs)
-            peak_vram = max(r.peak_vram_mb for r in runs)
-            avg_hit_rate = sum(r.cache_hit_rate for r in runs) / len(runs)
-            avg_acc = sum(r.retrieval_accuracy for r in runs) / len(runs)
+            avg_ttft = _avg([r.ttft_ms for r in runs])
+            avg_tpot = _avg([r.tpot_ms for r in runs])
+            avg_tps = _avg([r.throughput_tps for r in runs])
+            peak_vram = max((r.peak_vram_mb or 0.0) for r in runs)
+            avg_hit_rate = _avg([r.cache_hit_rate for r in runs])
+            avg_acc = _avg([r.retrieval_accuracy for r in runs])
 
             comparison.append({
                 "experiment_id": exp.id,
                 "name": exp.name,
                 "policy": exp.policy,
                 "workload_type": exp.workload_type,
-                "avg_ttft_ms": round(avg_ttft, 2),
-                "avg_tpot_ms": round(avg_tpot, 2),
-                "avg_throughput_tps": round(avg_tps, 2),
+                "avg_ttft_ms": _r(avg_ttft),
+                "avg_tpot_ms": _r(avg_tpot),
+                "avg_throughput_tps": _r(avg_tps),
                 "peak_vram_mb": round(peak_vram, 2),
-                "avg_hit_rate_percent": round(avg_hit_rate, 2),
-                "avg_accuracy_percent": round(avg_acc, 2)
+                "avg_hit_rate_percent": _r(avg_hit_rate),
+                "avg_accuracy_percent": _r(avg_acc)  # None = not measured by this workload
             })
 
     return comparison

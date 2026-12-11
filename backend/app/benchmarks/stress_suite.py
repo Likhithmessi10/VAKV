@@ -112,18 +112,18 @@ class StressTestingSuite:
         tpot_ms = round(max(0.1, total_time_ms - t_prefill), 3)
         throughput = round(32.0 / max(0.001, (total_time_ms / 1000.0)), 2)
 
+        # Task accuracy is not evaluated by this stress scenario.
+        accuracy = None
         if policy in ["UNPAGED", "BASELINE"] and stats.total_blocks_allocated > stats.gpu_blocks_max:
-            accuracy = 25.0
             status_str = "OOM_FAILURE" if stats.oom_event_count > 0 else "DEGRADED"
         else:
-            accuracy = 99.2 if policy == "AMVM" else 88.0
             status_str = "SUCCESS"
 
         return {
             "scenario_id": scenario_id,
             "scenario_name": StressTestingSuite.SCENARIOS.get(scenario_id, scenario_id),
             "execution_mode": mode_upper,
-            "gpu_usage_percent": round(psutil.cpu_percent(), 1),
+            "gpu_usage_percent": None,  # not measured
             "cpu_usage_percent": round(psutil.cpu_percent(), 1),
             "peak_vram_mb": round(stats.gpu_vram_used_mb, 2),
             "ttft_ms": ttft_ms,

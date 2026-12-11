@@ -2,9 +2,41 @@ import time
 import torch
 import asyncio
 from typing import Dict, Any, List, AsyncGenerator, Optional
-from transformers import AutoTokenizer, AutoModelForCausalLM
+from transformers import AutoTokenizer, AutoModelForCausalLM, DynamicCache
 from app.core.memory_manager import VirtualMemoryManager
 from app.core.model_manager import model_manager
+from app.core.vakv import VAKVCache, VAKVConfig
+
+
+def _cache_stats(cache, mode: str) -> Dict[str, Any]:
+    """Measured cache statistics in the dashboard's MemoryStats shape."""
+    mb = 2 ** 20
+    gpu_alloc = torch.cuda.memory_allocated() / mb if torch.cuda.is_available() else 0.0
+    gpu_max = torch.cuda.get_device_properties(0).total_memory / mb if torch.cuda.is_available() else 0.0
+    if isinstance(cache, VAKVCache):
+        tb = cache.tier_bytes()
+        st = cache.stats
+        n_blocks = sum(l.n_blocks for l in cache.layers)
+        hot = sum(1 for l in cache.layers for t in l.tier if t == 0)
+        warm = sum(1 for l in cache.layers for t in l.tier if t == 1)
+        cold = n_blocks - hot - warm
+        hits, misses = st.hits_hot, st.hits_warm + st.hits_cold
+        return dict(policy="VAKV", total_blocks_allocated=n_blocks, gpu_blocks_used=hot, gpu_blocks_max=0,
+                    host_blocks_used=warm, host_blocks_max=0, nvme_blocks_used=cold, nvme_blocks_max=0,
+                    gpu_vram_used_mb=round((tb["hot"] + tb["tail"] + tb["meta"]) / mb, 2), gpu_vram_max_mb=round(gpu_max, 2),
+                    host_ram_used_mb=round(tb["warm"] / mb, 2), nvme_disk_used_mb=round(tb["cold"] / mb, 2),
+                    cache_hit_count=hits, cache_miss_count=misses, hit_rate=round(100 * st.hit_ratio(), 2),
+                    page_swaps=st.promotions + st.demotions, swap_latency_ms=round(1000 * st.rebalance_time_s, 3),
+                    fragmentation_ratio=0.0, oom_event_count=0, total_gpu_allocated_mb=round(gpu_alloc, 2))
+    kv = 0
+    for layer in getattr(cache, "layers", []):
+        if getattr(layer, "keys", None) is not None and layer.keys.numel():
+            kv += layer.keys.numel() * layer.keys.element_size() * 2
+    return dict(policy="BASELINE", total_blocks_allocated=0, gpu_blocks_used=0, gpu_blocks_max=0, host_blocks_used=0,
+                host_blocks_max=0, nvme_blocks_used=0, nvme_blocks_max=0, gpu_vram_used_mb=round(kv / mb, 2),
+                gpu_vram_max_mb=round(gpu_max, 2), host_ram_used_mb=0.0, nvme_disk_used_mb=0.0, cache_hit_count=0,
+                cache_miss_count=0, hit_rate=100.0, page_swaps=0, swap_latency_ms=0.0, fragmentation_ratio=0.0,
+                oom_event_count=0, total_gpu_allocated_mb=round(gpu_alloc, 2))
 
 class LLMAgentEngine:
     """
@@ -39,8 +71,9 @@ class LLMAgentEngine:
             self.tokenizer = AutoTokenizer.from_pretrained(repo_id, trust_remote_code=True)
             self.model = AutoModelForCausalLM.from_pretrained(
                 repo_id,
-                torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
-                device_map="auto" if torch.cuda.is_available() else "cpu",
+                dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+                attn_implementation="sdpa",
+                device_map="cuda" if torch.cuda.is_available() else "cpu",
                 trust_remote_code=True
             )
             self.model.eval()
@@ -70,31 +103,32 @@ class LLMAgentEngine:
         active_model_name = active_meta.name if active_meta else self.model_name
         self._ensure_model_loaded(active_model_name)
 
-        full_prompt = f"<|im_start|>system\n{system_prompt}<|im_end|>\n<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
-        input_ids = self.tokenizer.encode(full_prompt, return_tensors="pt")
-        if torch.cuda.is_available():
-            input_ids = input_ids.to("cuda")
-
+        msgs = [{"role": "system", "content": system_prompt}, {"role": "user", "content": prompt}]
+        try:
+            full_prompt = self.tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+        except Exception:
+            full_prompt = system_prompt + "\n\n" + prompt + "\n"
+        input_ids = self.tokenizer.encode(full_prompt, return_tensors="pt").to(self.model.device)
         prompt_tokens = input_ids.shape[-1]
-        device = input_ids.device
 
-        # Step 1: Execute Real Transformer Prefill Pass Model.forward()
-        t_prefill_start = time.perf_counter()
+        # Baseline: plain DynamicCache. VAKV: block-tiered VAKVCache (lossless mode by default).
+        if self.memory_manager.policy == "UNPAGED":
+            cache = DynamicCache(config=self.model.config)
+        else:
+            cache = VAKVCache(self.model, VAKVConfig(mode="lossless", hot_tokens=1024))
+
+        def _sync():
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+
+        # Step 1: chunked prefill
         with torch.no_grad():
-            outputs = self.model(input_ids=input_ids, use_cache=True)
-
-        t_prefill_end = time.perf_counter()
-        ttft_ms = (t_prefill_end - t_start) * 1000.0
-
-        # Extract & register real past_key_values with VAKV Virtual Memory Manager
-        real_past_kv = outputs.past_key_values
-        self.memory_manager.register_huggingface_past_key_values(
-            session_id=session_id,
-            past_key_values=real_past_kv,
-            is_prefix=False
-        )
-
-        num_layers = len(real_past_kv) if real_past_kv else 0
+            outputs = None
+            for s0 in range(0, prompt_tokens, 1024):
+                outputs = self.model(input_ids=input_ids[:, s0:s0 + 1024], past_key_values=cache,
+                                     use_cache=True, logits_to_keep=1)
+        _sync()
+        ttft_ms = (time.perf_counter() - t_start) * 1000.0
 
         yield {
             "type": "prefill_complete",
@@ -103,55 +137,36 @@ class LLMAgentEngine:
             "model_name": active_model_name,
             "prompt_tokens": prompt_tokens,
             "ttft_ms": round(ttft_ms, 3),
-            "memory_stats": self.memory_manager.get_stats().model_dump()
+            "memory_stats": _cache_stats(cache, mode_upper),
         }
 
-        # Step 2: Autoregressive Real Token Decode Loop consuming VAKV managed KV Tensors
+        # Step 2: greedy decode; the cache gathers offloaded blocks per layer just in time
         next_token_id = torch.argmax(outputs.logits[:, -1, :], dim=-1, keepdim=True)
         generated_tokens = 0
         tpot_samples = []
-
         for step in range(max_new_tokens):
             t_step_start = time.perf_counter()
-
-            # Reconstruct exact past_key_values from VAKV virtual memory tiers
-            current_past_kv = self.memory_manager.reconstruct_past_key_values(session_id, num_layers=num_layers)
-
-            # Execute real Transformer Decode Forward Pass with VAKV KV Tensors
             with torch.no_grad():
-                step_outputs = self.model(
-                    input_ids=next_token_id,
-                    past_key_values=current_past_kv,
-                    use_cache=True
-                )
-
-            # Update VAKV with new past_key_values appended by decoder step
-            self.memory_manager.register_huggingface_past_key_values(
-                session_id=session_id,
-                past_key_values=step_outputs.past_key_values,
-                is_prefix=False
-            )
-
+                step_outputs = self.model(input_ids=next_token_id, past_key_values=cache, use_cache=True)
             next_token_id = torch.argmax(step_outputs.logits[:, -1, :], dim=-1, keepdim=True)
+            _sync()
             token_text = self.tokenizer.decode(next_token_id[0], skip_special_tokens=True)
-
-            t_step_end = time.perf_counter()
-            tok_time_ms = (t_step_end - t_step_start) * 1000.0
+            tok_time_ms = (time.perf_counter() - t_step_start) * 1000.0
             tpot_samples.append(tok_time_ms)
             generated_tokens += 1
-
             yield {
                 "type": "token",
                 "text": token_text,
                 "token_index": generated_tokens,
                 "tpot_ms": round(tok_time_ms, 3),
-                "memory_stats": self.memory_manager.get_stats().model_dump()
+                "memory_stats": _cache_stats(cache, mode_upper),
             }
-
             if next_token_id.item() == self.tokenizer.eos_token_id:
                 break
-
             await asyncio.sleep(0.001)
+        final_stats = _cache_stats(cache, mode_upper)
+        if hasattr(cache, "close"):
+            cache.close()
 
         t_total_end = time.perf_counter()
         total_time_s = max(0.001, t_total_end - t_start)
@@ -169,5 +184,5 @@ class LLMAgentEngine:
             "ttft_ms": round(ttft_ms, 3),
             "avg_tpot_ms": round(avg_tpot_ms, 3),
             "throughput_tps": round(throughput, 2),
-            "final_memory_stats": self.memory_manager.get_stats().model_dump()
+            "final_memory_stats": final_stats
         }

@@ -1,0 +1,60 @@
+{
+ "header": [
+  "Task",
+  "Method",
+  "Hot-tier hit ratio (%)"
+ ],
+ "rows": [
+  [
+   "passkey",
+   "VAKV-S (utility)",
+   "30.1"
+  ],
+  [
+   "passkey",
+   "VAKV-S (fp16 cold)",
+   "30.1"
+  ],
+  [
+   "passkey",
+   "Attention-only",
+   "26.8"
+  ],
+  [
+   "passkey",
+   "Recency-only",
+   "29.9"
+  ],
+  [
+   "passkey",
+   "Sink+window",
+   "21.8"
+  ],
+  [
+   "multikey",
+   "VAKV-S (utility)",
+   "33.0"
+  ],
+  [
+   "multikey",
+   "VAKV-S (fp16 cold)",
+   "33.0"
+  ],
+  [
+   "multikey",
+   "Attention-only",
+   "32.6"
+  ],
+  [
+   "multikey",
+   "Recency-only",
+   "26.0"
+  ],
+  [
+   "multikey",
+   "Sink+window",
+   "21.7"
+  ]
+ ],
+ "caption": ""
+}

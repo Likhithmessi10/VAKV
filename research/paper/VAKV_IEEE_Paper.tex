@@ -1,0 +1,300 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,graphicx,booktabs,cite}
+\usepackage[utf8]{inputenc}
+\begin{document}
+\title{VAKV: Utility-Aware Three-Tier KV-Cache Virtualization for Long-Context LLM Inference on Memory-Constrained GPUs}
+\author{\IEEEauthorblockN{Punyamanthula Bhagya Madhuri}
+\IEEEauthorblockA{\textit{Asst. Professor, Dept. CSE (AI\&ML)}\\\textit{Dr. RVR NRI INSTITUTE OF TECHNOLOGY - DEEMED TO BE UNIVERSITY}\\Agiripalli, A.P, India\\bhagyamadhuripunyamanthula@gmail.com}
+\and
+\IEEEauthorblockN{Mukkamala Likhith Anjaneya Gupta}
+\IEEEauthorblockA{\textit{Student, Dept. CSE (AI\&ML)}\\\textit{Dr. RVR NRI INSTITUTE OF TECHNOLOGY - DEEMED TO BE UNIVERSITY}\\Agiripalli, A.P, India\\mlikhith6@gmail.com}
+\and
+\IEEEauthorblockN{Puppala Pavani}
+\IEEEauthorblockA{\textit{Student, Dept. CSE (AI\&ML)}\\\textit{Dr. RVR NRI INSTITUTE OF TECHNOLOGY - DEEMED TO BE UNIVERSITY}\\Agiripalli, A.P, India\\pavanipuppala23@gmail.com}
+\and
+\IEEEauthorblockN{Rajala Venkata Lakshmi Mounika}
+\IEEEauthorblockA{\textit{Student, Dept. CSE (AI\&ML)}\\\textit{NRI Institute of Technology Dr. RVR NRI INSTITUTE OF TECHNOLOGY - DEEMED TO BE UNIVERSITY}\\Agiripalli, A.P, India\\rajalavenkatalakshmimounika@gmail.com}
+\and
+\IEEEauthorblockN{Sirigiri Vijay Prasad}
+\IEEEauthorblockA{\textit{Student, Dept. CSE (AI\&ML)}\\\textit{Dr. RVR NRI INSTITUTE OF TECHNOLOGY - DEEMED TO BE UNIVERSITY}\\Agiripalli, A.P, India\\sirigirivijayprasad123@gmail.com}}
+\maketitle
+\begin{abstract}The key-value (KV) cache of a transformer grows linearly with context length and, on consumer GPUs, becomes the factor that limits how long a context a model can serve. We present VAKV, a drop-in KV cache for Hugging Face Transformers that splits each layer's cache into 64-token blocks and places them in three tiers - GPU memory, pinned host DRAM and an INT4-quantized file on NVMe - using write-once backing copies so that no token is ever discarded. VAKV offers a lossless mode, which gathers blocks just in time and is bit-exact with the standard cache, and a sparse mode, which attends to a fixed token budget chosen by a utility score built on a query-aware attention bound. On an RTX 3050 Laptop GPU with 4 GB of memory running Qwen2.5-1.5B, the full cache exceeds device memory at long contexts and slows to 4.4 s per token at 31K tokens, while VAKV's sparse mode decodes at 103-121 ms per token from 4K to 31K tokens with 3,427 MB peak GPU memory, and matches the full cache's accuracy on passkey and multi-key retrieval up to 16K tokens with a 2,048-token budget. The lossless mode decodes 31K-token contexts at 1,014 ms per token, faster than Hugging Face layer offloading (1,313 ms). We also report where VAKV does not help: it is slower than the standard cache when the cache fits in memory, prefetching and larger hot budgets did not pay off on a 4 GB GPU, and the non-attention scoring terms gave no measurable accuracy gain.\end{abstract}
+
+\begin{IEEEkeywords}Large language models, KV cache, memory hierarchy, offloading, sparse attention, quantization, LLM inference\end{IEEEkeywords}
+
+\section{Introduction}
+
+Long-context use of large language models (LLMs) - repository-scale code assistance, multi-document question answering and multi-turn agents - is dominated at inference time by the key-value (KV) cache. During autoregressive decoding every layer stores the keys and values of all previous tokens, so the cache grows linearly with context length:
+
+
+\begin{equation}M_{\mathrm{KV}} = 2 \cdot L \cdot h_{\mathrm{kv}} \cdot d \cdot n \cdot s\end{equation}
+
+\noindent where \emph{L} is the number of layers, \emph{h}kv the number of KV heads, \emph{d} the head dimension, \emph{n} the number of tokens and \emph{s} the bytes per element [1], [2]. For Qwen2.5-1.5B (\emph{L} = 28, \emph{h}kv = 2, \emph{d} = 128, fp16) this is 28 KiB per token, i.e. about 0.9 GiB at 32K tokens - on top of 2.9 GiB of weights. On the 4 GB GPUs found in student laptops and edge devices the cache, not the model, decides the usable context length.
+
+
+Server-side systems manage the cache inside large GPUs [3], [4], offload whole layers or requests to host memory and storage [5]-[10], or permanently evict tokens judged unimportant [15]-[19]. Eviction is cheap but irreversible: a token discarded early cannot be attended to when a later question needs it. Offloading is lossless but moves the whole cache across PCIe every step. This paper studies the space between the two on a single consumer GPU and makes four contributions:
+
+
+\begin{itemize}\item \textbf{VAKV}, a drop-in \texttt{transformers} cache that splits each layer's KV state into 64-token blocks placed in a GPU (hot), pinned host DRAM (warm) or INT4-on-NVMe (cold) tier, with write-once backing copies so that demotion is free and no information is ever discarded.
+\item Two decode modes over the same store: a \emph{lossless} mode that gathers blocks just in time per layer and is bit-exact with the full-GPU cache, and a \emph{sparse} mode that attends to a fixed token budget chosen by a utility score combining a query-aware attention bound [20] with recency, frequency and attention-sink terms.
+\item A measurement harness and an evaluation on an RTX 3050 Laptop GPU (4 GB) with Qwen2.5-0.5B/1.5B [31] up to 32K tokens, covering output fidelity, peak memory, latency and retrieval accuracy against the full-GPU cache, Hugging Face layer offloading, and sink+window (StreamingLLM-style [17]) baselines.
+\item Ablations of the hot-tier budget, transfer prefetching, the attention budget and the scoring terms, including results where VAKV is slower or less accurate than a baseline.
+\end{itemize}
+
+On a 4 GB laptop GPU, VAKV's sparse mode keeps Qwen2.5-1.5B decoding at 103-121 ms per token from 4K to 31K tokens while the full-GPU cache, which exceeds physical memory at 31K (4,502 MB), slows to 4.4 s per token; on passkey and multi-key retrieval up to 16K tokens it matches the full cache's accuracy. The lossless mode is bit-exact. Both modes cost latency at short contexts, and the scoring terms beyond the attention bound brought no measurable accuracy gain - we report these negative results alongside the positive ones.
+
+
+\section{Related Work}
+
+\subsection{KV memory management and offloading}
+
+vLLM's PagedAttention [3] stores the cache in fixed-size blocks to remove fragmentation, and SGLang [4] shares prefixes through a radix tree; both keep the active cache in GPU memory. FlexGen [5], DeepSpeed-Inference [6] and ZeRO-Infinity [7] place weights and activations across GPU, CPU and disk for throughput-oriented settings. InfiniGen [8] keeps the KV pool in CPU memory and speculatively prefetches the entries the next layer will attend to. CachedAttention [9], Mooncake [10], CacheGen [11], AdaptCache [12] and Strata [13] persist or stream KV state across DRAM and SSD to reuse it between requests, and ShadowKV [14] offloads values while keeping a low-rank key cache on the GPU. VAKV shares the block abstraction and the DRAM/storage hierarchy but targets a single request on a single small GPU, and exposes both an exact and a sparse decode path over one store.
+
+
+\subsection{Eviction and query-aware sparsity}
+
+H2O [15] and Scissorhands [16] retain heavy-hitter tokens, StreamingLLM [17] keeps attention-sink tokens plus a recent window, FastGen [18] adapts the policy per head and SnapKV [19] selects tokens from an observation window. These methods delete the rest of the cache. Quest [20] instead keeps all pages and selects the top-\emph{k} by an upper bound of the query-key product computed from per-page channel-wise minima and maxima; InfLLM [21] retrieves memory units on demand. VAKV uses the Quest bound as the attention term of its utility score, but backs the unselected blocks with host and storage tiers instead of assuming GPU residency.
+
+
+\subsection{KV quantization}
+
+KIVI [22] and KVQuant [23] quantize the active cache to 2-4 bits with per-channel or per-token groups; SmoothQuant [24] addresses activation outliers. VAKV applies quantization only to the cold tier, so blocks served from the hot and warm tiers are exact, and Section VI isolates the accuracy effect of INT4 cold storage.
+
+
+\section{Design}
+
+\begin{figure*}[t]\centering\includegraphics[width=\textwidth]{figures/fig_arch.pdf}\caption{VAKV architecture. A forward pre-hook captures each layer's last-token query; the cache scores blocks, gathers the required ones from three tiers and returns them to attention.}\end{figure*}
+
+\subsection{Block model and tiers}
+
+For every layer VAKV keeps the not-yet-full \emph{tail} (fewer than \emph{B} = 64 tokens) on the GPU and cuts full blocks from it. A block is immutable once formed, which allows each block to hold up to three physical copies: fp16 on the GPU (hot), fp16 in a per-layer pinned host buffer (warm) and INT4 in an append-only file (cold). The block's \emph{tier} is the fastest copy that exists. Demoting a block whose lower-tier copy already exists frees GPU memory without any transfer, and the cold copy is written at most once. Per-block metadata - the channel-wise key maxima and minima, an exponential moving average (EMA) of its attention score, last-use step and use count - stays on the GPU or host (about 1.6\% of the block size).
+
+
+Cold blocks use asymmetric group-wise INT4 quantization along the head dimension with group size \emph{g} = 32 and fp16 scale and minimum per group (5 bits per value):
+
+
+\begin{equation}\hat{x}_j = m_g + \delta_g\,\mathrm{round}\!\left(\frac{x_j-m_g}{\delta_g}\right),\quad \delta_g=\frac{M_g-m_g}{15}\end{equation}
+
+\noindent where \emph{m}g and \emph{M}g are the group minimum and maximum. Dequantization runs on the GPU after the packed codes are read, so storage and PCIe carry 3.2x fewer bytes than fp16.
+
+
+\subsection{Lossless mode}
+
+In lossless mode each layer's \texttt{update} call returns the layer's complete key/value tensors in token order. Hot blocks are copied on the device and warm blocks are copied host-to-device; consecutive blocks of the same tier are coalesced into one copy. Because every non-hot block crosses PCIe at every step regardless of which blocks are hot, the hot set is chosen for contiguity (the attention-sink block plus the most recent blocks), so the warm remainder is a single transfer. Optionally the next layer's gather is issued on a side CUDA stream while the current layer computes. The returned tensors are transient: after attention only the hot blocks, the tail and the metadata remain on the GPU. Prefill is processed in 1,024-token chunks through the same path, so its peak memory is also bounded.
+
+
+\subsection{Sparse mode}
+
+For a decode step with query \emph{q} (captured by a forward pre-hook that recomputes the last token's rotary-embedded query [29]), VAKV scores each block with the Quest upper bound of its attention logit [20]:
+
+
+\begin{equation}a_i = \max_h \sum_{j=1}^{d} \max\left(q_{hj} k^{\max}_{ij},\; q_{hj} k^{\min}_{ij}\right)\end{equation}
+
+\noindent taking the maximum over query heads \emph{h}, with grouped-query heads mapped to their KV head [25]. The bound is min-max normalised to $\hat{a}_i$ and combined into a utility
+
+
+\begin{equation}U_i = w_a \hat{a}_i + \frac{w_r}{1+\Delta t_i/R} + w_f \frac{\log(1+f_i)}{\log(1+f_{\max})} + w_p \mathbb{1}[i\in\mathcal{S}]\end{equation}
+
+\noindent where $\Delta t_i$ is the number of steps since the block was last attended, \emph{f}\_i its use count, \emph{R} the rebalance interval and $\mathcal{S}$ the attention-sink blocks. The attended set is
+
+
+\begin{equation}\mathcal{A}_t = \mathcal{S}\cup\mathcal{R}_t\cup\operatorname{top-}k(\{U_i\}),\quad |\mathcal{A}_t|\,B=\beta\end{equation}
+
+\noindent the sink blocks $\mathcal{S}$, the most recent blocks $\mathcal{R}_t$ and the top-\emph{k} remaining blocks by \emph{U}, filling a fixed budget of $\beta$ tokens; the tail is always included. Since keys already carry their rotary positions and the single-query decode mask is all ones, the selected blocks are gathered in tier order: all hot blocks with one concatenation and all warm blocks with one host-side index-select into a pinned staging buffer followed by one transfer. A cold block that is selected is read, dequantized on the GPU and inserted into the warm tier (cache fill). Prefill is always exact, and demotion to the cold tier is deferred until decoding starts, so INT4 storage never affects the prompt encoding.
+
+
+\subsection{Placement}
+
+Every \emph{R} = 8 decode steps (and after every prefill chunk) each layer ranks its blocks by \emph{U} computed with the EMA of $\hat{a}$ instead of the current value, keeps the top \emph{H}/\emph{B} blocks hot, the next \emph{W}/\emph{B} warm and the rest cold, applying demotions before promotions so that the hot budget is never exceeded. Algorithm 1 summarises one decode step of a layer.
+
+
+\begin{figure}[t]\small\hrule\smallskip\noindent\textbf{Algorithm 1: VAKV update for layer $\ell$ at decode step t}\smallskip\hrule
+\begin{enumerate}\setlength\itemsep{0pt}
+\item \hspace*{0em}\textbf{Input:} new key/value $k_t$, $v_t$; query $q_\ell$ from the hook
+\item \hspace*{0em}append ($k_t$, $v_t$) to the GPU tail
+\item \hspace*{0em}\textbf{if} mode = sparse \textbf{and} \#blocks > $\beta$/B \textbf{then}
+\item \hspace*{1em}a $\leftarrow$ QuestBound($q_\ell$, $k^{max}$, $k^{min}$);  $\hat{a}$ $\leftarrow$ minmax(a)
+\item \hspace*{1em}EMA $\leftarrow$ $\gamma$$\cdot$EMA + (1-$\gamma$)$\cdot$$\hat{a}$
+\item \hspace*{1em}$\mathcal{A}$ $\leftarrow$ sinks $\cup$ recent $\cup$ top-k(U($\hat{a}$))
+\item \hspace*{1em}K, V $\leftarrow$ gather\_by\_tier($\mathcal{A}$) $\Vert$ tail
+\item \hspace*{0em}\textbf{else}
+\item \hspace*{1em}K, V $\leftarrow$ gather\_in\_order(all blocks) $\Vert$ tail
+\item \hspace*{0em}\textbf{end if}
+\item \hspace*{0em}update last-use and use count of the attended blocks
+\item \hspace*{0em}cut full blocks from the tail; new blocks start hot
+\item \hspace*{0em}\textbf{if} $\ell$ is the last layer \textbf{and} t mod R = 0 \textbf{then} Rebalance(EMA)
+\item \hspace*{0em}\textbf{return} K, V
+\end{enumerate}\hrule\end{figure}
+
+\section{Implementation}
+
+VAKV is implemented in about 900 lines of Python on PyTorch [33] and Hugging Face Transformers [32] as a subclass of \texttt{transformers.Cache}, so it works with unmodified model code: the attention module calls \texttt{cache.update(k, v, layer)} and receives the tensors to attend to. The mask size reported to the model (\texttt{get\_mask\_sizes}) equals the sparse budget during sparse decode steps, while the sequence length used for position ids remains the true context length. The cold tier is a single append-only file read with positioned reads. The same cache backs the project's FastAPI/React dashboard, which streams the measured tier sizes and hit counts during chat. A harness performs chunked prefill with \texttt{logits\_to\_keep = 1} (so the 151K-entry vocabulary projection is computed only for the last token) followed by greedy decoding, synchronising the GPU before every timestamp. All code, raw JSONL logs and the scripts that produce every table and figure in this paper are released with the project.
+
+
+\section{Experimental Setup}
+
+\begin{table}[t]\centering\caption{Hardware and software}\scriptsize
+\begin{tabular}{lc}\toprule
+\textbf{Component} & \textbf{Specification}\\\midrule
+GPU & NVIDIA GeForce RTX 3050 Laptop GPU, 4 GB GDDR6 (WDDM driver)\\
+CPU & Intel Core i5-12450H (8 cores, 12 threads)\\
+Host memory & 16 GB DDR4\\
+Storage (cold tier) & WD PC SN810 512 GB NVMe SSD\\
+Software & Windows 11, Python 3.10.0, PyTorch 2.12.1+cu130, CUDA 13.0, Transformers 5.14.1\\
+\bottomrule\end{tabular}\end{table}
+
+\textbf{Models.} Qwen2.5-0.5B-Instruct (24 layers, 2 KV heads, \emph{d} = 64) and Qwen2.5-1.5B-Instruct (28 layers, 2 KV heads, \emph{d} = 128) [31] in fp16 with PyTorch SDPA attention. With 1.5B the weights alone occupy about 2.9 GiB of the 4 GiB GPU.
+
+
+\textbf{Workloads.} (i) \emph{Long code}: real Python source of the Transformers library (modeling, cache and generation modules) truncated to the target length, followed by an instruction to explain the code; used for fidelity and scaling. (ii) \emph{Passkey retrieval} [26]: a 5-digit key hidden at depth 10-90\% in repeated filler text. (iii) \emph{Multi-key needle} (RULER-style [27]): 16 key-value sentences with 7-digit values spread through the filler, one queried; a distractor-heavy task in which recency cannot locate the answer. Accuracy is exact match of the requested number within 16 greedy tokens, over 5 depths (one seed) per context length.
+
+
+\textbf{Methods.} \emph{Full-GPU}: \texttt{DynamicCache}. \emph{HF offload}: \texttt{DynamicCache(offloading=True)}, which moves whole layers to the CPU and prefetches the next layer. \emph{VAKV-L}: lossless mode, \emph{H} = 1,024 tokens/layer hot, next-layer prefetch on. \emph{VAKV-S}: sparse mode with $\beta$ = 2,048 attended tokens, \emph{H} = 1,024, \emph{W} = 4,096, INT4 cold tier, one sink block and four recent blocks, weights ($w_a$, $w_r$, $w_f$, $w_p$) = (0.45, 0.35, 0.10, 0.10). Ablations replace the utility with the attention bound only (Quest-style), with recency and frequency only, with a sink plus most-recent window (StreamingLLM-style), or store the cold tier in fp16. Each latency entry is one run of 32 decode steps (we report the median step); in an earlier sweep with 3 runs per point, runs at 4K-8K tokens varied by at most 15\%, but near the memory limit by up to 2.7x, so single long-context entries should be read as indicative. Peak memory is \texttt{torch.cuda.max\_memory\_allocated} including the model weights; we also record the allocator's reserved peak.
+
+
+\section{Results}
+
+\subsection{Output fidelity}
+
+Across both models and 6 model/context configurations (2K-8K tokens, 64 greedy tokens), VAKV-L produced identical tokens and bit-identical logits (max $|\Delta$logit$|$ = 0) relative to the full-GPU cache, as expected from an order-preserving gather of unmodified fp16 blocks. The lossy methods were compared under teacher forcing - each decodes the full cache's continuation and the next-token distributions are compared step by step (Table II).
+
+
+\begin{table}[t]\centering\caption{Teacher-forced agreement with the full-GPU cache over 64 steps of the long-code prompt: top-1 agreement (\%) / mean KL divergence (nats)}\scriptsize
+\begin{tabular}{lcccc}\toprule
+\textbf{Method} & \textbf{0.5B 4K} & \textbf{0.5B 8K} & \textbf{1.5B 4K} & \textbf{1.5B 8K}\\\midrule
+VAKV-L (lossless) & 100.0 / 0.000 & 100.0 / 0.000 & 100.0 / 0.000 & 100.0 / 0.000\\
+VAKV-S (utility) & 95.3 / 0.015 & 89.1 / 0.054 & 96.9 / 0.014 & 89.1 / 0.098\\
+VAKV-S (fp16 cold) & 95.3 / 0.015 & 89.1 / 0.054 & 96.9 / 0.014 & 89.1 / 0.097\\
+Attention-only & 95.3 / 0.013 & 93.8 / 0.038 & 95.3 / 0.008 & 84.4 / 0.256\\
+Recency-only & 92.2 / 0.066 & 79.7 / 0.214 & 84.4 / 0.114 & 82.8 / 0.347\\
+Sink+window & 90.6 / 0.049 & 89.1 / 0.102 & 90.6 / 0.026 & 73.4 / 0.387\\
+\bottomrule\end{tabular}\end{table}
+
+Averaged over these settings, VAKV-S agrees with the full cache's top-1 token in 92.6\% of steps (mean KL 0.045 nats), attention-only selection in 92.2\%, recency-only in 84.8\% and sink+window in 85.9\%. Storing the cold tier in INT4 instead of fp16 left top-1 agreement unchanged (92.6\% in both cases). On this open-ended code-explanation prompt every sparse method perturbs the distribution; the retrieval results below show where this matters for task accuracy.
+
+
+\subsection{Memory and latency versus context length}
+
+\begin{figure*}[t]\centering\includegraphics[width=\textwidth]{figures/fig_scaling.pdf}\caption{Qwen2.5-1.5B on the RTX 3050 (4 GB): peak allocated GPU memory (left; red line = physical VRAM), time to first token (middle) and median decode time per output token (right, log scale). The full cache exceeds physical memory and is served through the driver's system-memory fallback rather than failing.}\end{figure*}
+
+\begin{table*}[t]\centering\caption{Memory and latency vs. context (Qwen2.5-1.5B). Hot/warm/cold give the KV bytes in each tier}\scriptsize
+\begin{tabular}{lccccccc}\toprule
+\textbf{Ctx} & \textbf{Method} & \textbf{Peak GPU (MB)} & \textbf{TTFT (s)} & \textbf{TPOT (ms)} & \textbf{Hot} & \textbf{Warm} & \textbf{Cold}\\\midrule
+4K & Full-GPU (DynamicCache) & 3180 & 2.03 & 67.8 & -- & -- & --\\
+4K & HF layer offload & 3107 & 1.51 & 77.6 & -- & -- & --\\
+4K & VAKV-L (lossless) & 3137 & 1.80 & 110.6 & 31 & 82 & 0\\
+4K & VAKV-S (utility) & 3171 & 2.19 & 121.0 & 31 & 104 & 0\\
+8K & Full-GPU (DynamicCache) & 3370 & 3.28 & 98.3 & -- & -- & --\\
+8K & HF layer offload & 3131 & 3.45 & 128.5 & -- & -- & --\\
+8K & VAKV-L (lossless) & 3164 & 3.89 & 105.9 & 33 & 194 & 0\\
+8K & VAKV-S (utility) & 3177 & 5.04 & 107.3 & 33 & 137 & 33\\
+16K & Full-GPU (DynamicCache) & 3756 & 22.49 & 2040.1 & -- & -- & --\\
+16K & HF layer offload & 3307 & 8.72 & 226.2 & -- & -- & --\\
+16K & VAKV-L (lossless) & 3343 & 9.86 & 181.3 & 36 & 418 & 0\\
+16K & VAKV-S (utility) & 3268 & 12.22 & 108.5 & 36 & 138 & 109\\
+24K & Full-GPU (DynamicCache) & 4144 & 128.25 & 2916.0 & -- & -- & --\\
+24K & HF layer offload & 3484 & 58.84 & 332.5 & -- & -- & --\\
+24K & VAKV-L (lossless) & 3527 & 58.49 & 307.8 & 40 & 642 & 0\\
+24K & VAKV-S (utility) & 3386 & 68.32 & 120.0 & 40 & 138 & 180\\
+31K & Full-GPU (DynamicCache) & 4502 & 278.25 & 4402.5 & -- & -- & --\\
+31K & HF layer offload & 3648 & 150.47 & 1312.6 & -- & -- & --\\
+31K & VAKV-L (lossless) & 3691 & 139.99 & 1013.6 & 43 & 845 & 0\\
+31K & VAKV-S (utility) & 3427 & 143.24 & 103.1 & 43 & 138 & 245\\
+\bottomrule\end{tabular}\end{table*}
+
+Table III and Fig. 2 show the effect of the 4 GB limit. The weights occupy about 2.9 GiB, leaving a few hundred megabytes for the cache and activations. The full cache grows by 28 MB per 1K tokens and exceeds physical VRAM from 24K tokens; Windows' WDDM driver then backs the excess with host memory instead of raising an out-of-memory error, and at 31K tokens decoding takes 4.40 s per token (peak 4,502 MB). VAKV-S holds peak GPU memory at 3,427 MB at 31K tokens, with 43 MB of KV on the GPU, 138 MB in host DRAM and 245 MB in INT4 on the SSD (an fp16 cache would need 874 MB), and its decode latency stays between 103 and 121 ms per token across all lengths - 43x faster than the full cache at 31K.
+
+
+VAKV-L keeps only 43 MB of KV resident at 31K tokens and moves the remaining 845 MB across PCIe for every generated token. From 16K tokens it decodes faster than Hugging Face layer offloading (181 vs. 226 ms at 16K, 308 vs. 332 ms at 24K, 1,014 vs. 1,313 ms at 31K), the gain coming from coalesced per-tier copies, while producing bit-identical outputs; its peak memory at 31K is 3,691 vs. 3,648 MB. Exact attention nonetheless remains bandwidth-bound: at 31K tokens VAKV-L is 10x slower than VAKV-S, which moves only the selected blocks. For all methods the harness releases the allocator's cached prefill memory before decoding; without this step the offloading methods' cached-but-free blocks also triggered the driver's fallback. Prefill time is similar for all three offloading methods, since prefill is exact and processes the prompt in 1,024-token chunks; at 31K tokens VAKV-S needs 143 s versus 278 s for the full cache. At short contexts VAKV is slower: at 4K tokens VAKV-S decodes at 121 ms and VAKV-L at 111 ms per token versus 68 ms for the full cache, the cost of per-layer Python bookkeeping, scoring and gathering.
+
+
+\subsection{Retrieval accuracy}
+
+\begin{table*}[t]\centering\caption{Retrieval accuracy (\%) with Qwen2.5-1.5B; n trials per cell (5 needle depths)}\scriptsize
+\begin{tabular}{lcccccccc}\toprule
+\textbf{Task} & \textbf{Ctx} & \textbf{n} & \textbf{Full} & \textbf{VAKV-S} & \textbf{VAKV-S fp16} & \textbf{Attn-only} & \textbf{Recency} & \textbf{Window}\\\midrule
+passkey & 4K & 5 & 100 & 100 & 100 & 100 & 40 & 60\\
+passkey & 8K & 5 & 100 & 100 & 100 & 100 & 20 & 20\\
+passkey & 16K & 5 & 100 & 100 & 100 & 100 & 20 & 20\\
+multikey & 4K & 5 & 100 & 100 & 100 & 100 & 40 & 60\\
+multikey & 8K & 5 & 100 & 100 & 100 & 100 & 20 & 20\\
+multikey & 16K & 5 & 100 & 100 & 100 & 100 & 20 & 20\\
+\bottomrule\end{tabular}\end{table*}
+
+\begin{figure*}[t]\centering\includegraphics[width=\textwidth]{figures/fig_accuracy.pdf}\caption{Retrieval accuracy by method and context length.}\end{figure*}
+
+Table IV reports exact-match accuracy. With a 2,048-token budget - 13\% of a 16K context - VAKV-S answered 100\% of the passkey and multi-key queries correctly on average, the same as the full cache (100\%). Policies that ignore the query fail: sink+window averages 33\% and recency-only selection 27\%, because the needle is far from the end of the context; their successes are set purely by needle position (window succeeds only for needles near the end, recency-only only for needles at depth 0.1-0.3), which is why the two tasks give identical rows. Attention-only selection matches VAKV-S, and keeping the cold tier in fp16 instead of INT4 makes no difference on these tasks, because the answer-bearing block is selected and therefore served from the warm or hot tier after its first access. VAKV-L is omitted: its outputs are bit-identical to the full cache (Section VI-A), so its accuracy is the same.
+
+
+The hot-tier hit ratio of VAKV-S - the fraction of attended blocks found on the GPU - is 30-33\% on these tasks: with a 1,024-token hot budget and a 2,048-token attention budget at least half of every step's blocks must come from host memory, and the selected set shifts as the answer is generated. On a larger GPU, raising the hot budget would trade GPU memory for fewer transfers; on this one it did not pay off (Section VI-D).
+
+
+\subsection{Ablations}
+
+\begin{figure}[t]\centering\includegraphics[width=\columnwidth]{figures/fig_budget.pdf}\caption{Multi-key accuracy at 16K tokens versus attention budget (utility and attention-only selection coincide at every budget).}\end{figure}
+
+\textbf{Attention budget.} Fig. 4 varies $\beta$ on the 16K multi-key task (5 depths). Utility and attention-only selection reach 100\% from $\beta$ = 1,024 tokens (6.6\% of the context) and 40\% at $\beta$ = 512; sink+window stays at or below 20\% at every budget. Across budgets the recency, frequency and sink terms did not change accuracy relative to the attention bound alone; in our experiments the attention term carries the selection, and the other terms affect only which blocks stay hot.
+
+
+\begin{table}[t]\centering\caption{Lossless mode at 16K: hot budget and prefetching}\scriptsize
+\begin{tabular}{lcccc}\toprule
+\textbf{Hot tokens/layer} & \textbf{Prefetch} & \textbf{TPOT (ms)} & \textbf{Peak alloc. (MB)} & \textbf{Peak reserved (MB)}\\\midrule
+0 & no & 209.3 & 3286 & 3790\\
+0 & yes & 1596.5 & 3311 & 4116\\
+1024 & no & 534.4 & 3338 & 3848\\
+1024 & yes & 2151.9 & 3367 & 4180\\
+4096 & no & 727.8 & 3450 & 3964\\
+4096 & yes & 2001.2 & 3535 & 4344\\
+\bottomrule\end{tabular}\end{table}
+
+\textbf{Hot budget and prefetching.} Table V varies the hot budget of VAKV-L at 16K tokens (one run each). Neither knob helped on this GPU. The fastest setting was a hot budget of 0 tokens without prefetching (209 ms per token); larger hot budgets and prefetching both raise the memory the allocator reserves - prefetching keeps a second layer's gathered tensors alive - and decode latency follows reserved memory rather than allocated memory: runs that reserved less than about 3.9 GB decoded in 209-534 ms, while runs that reserved more than 4.0 GB took 1.6-2.2 s because the driver spilled to host memory. The same effect explains why the scaling run of the default configuration (hot budget 1,024, prefetch on) was fast while its repetition here was not: its reserved peak differed by a few hundred megabytes. On a 4 GB GPU the margin to physical memory, not transfer overlap, dominates, so the lossless mode should be run with a small hot budget and prefetching disabled.
+
+
+\section{Discussion and Limitations}
+
+\textbf{When VAKV helps.} VAKV is useful when the KV cache, not the weights, pushes a model past device memory - the regime of small GPUs and long contexts. There the sparse mode turns a context that thrashes the memory system into one that decodes at short-context speed, while keeping every token recoverable from host memory or storage, unlike eviction methods [15]-[19]. When the cache fits, the full-GPU cache is faster, and VAKV should not be used.
+
+
+\textbf{Limitations.} (1) All measurements come from one laptop GPU under the Windows WDDM driver, whose system-memory fallback shapes the baseline's behaviour; on Linux the full cache would fail with an out-of-memory error instead. (2) Only two models of one family (Qwen2.5, grouped-query attention) and batch size 1 were evaluated. (3) Retrieval is measured on synthetic passkey and multi-key tasks with 5 trials per cell; broader suites such as LongBench [28] and RULER [27] and more seeds are needed for tighter estimates. (4) The implementation is pure Python on top of PyTorch; its per-layer overheads dominate at short contexts, and a fused gather/attention kernel (e.g., FlashAttention-style paged attention [30], [3]) would remove the transient per-layer gathered tensors. (5) Prefill is exact and therefore still quadratic; VAKV bounds memory during prefill but not its compute time. (6) The utility weights were fixed a priori, and our ablations found no accuracy benefit from the non-attention terms. (7) Near the physical memory limit, latency depends on the allocator's reserved memory, so single runs of the same configuration can differ several-fold; we report every run rather than tuning for the best.
+
+
+\section{Conclusion}
+
+VAKV virtualizes the KV cache of Hugging Face models over GPU, host DRAM and INT4-on-NVMe tiers with write-once block copies, and offers an exact and a query-aware sparse decode mode over the same store. On a 4 GB RTX 3050 with Qwen2.5-1.5B, the sparse mode decoded 31K-token contexts at 103 ms per token with 3,427 MB of peak GPU memory, versus 4.4 s for the full cache, and matched its passkey and multi-key accuracy up to 16K tokens. The lossless mode reproduced the full cache's outputs bit for bit and decoded 31K-token contexts at 1,014 ms per token, faster than Hugging Face layer offloading (1,313 ms). Future work includes a fused CUDA gather-and-attend kernel, evaluation on Linux and larger GPUs, broader long-context benchmarks, and learning the placement policy from access traces. The code, raw logs and the scripts that generate every table and figure are released with the project.
+
+
+\begin{thebibliography}{99}\bibitem{r1} A. Vaswani, N. Shazeer, N. Parmar et al., "Attention Is All You Need," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2017.
+\bibitem{r2} R. Pope, S. Douglas, A. Chowdhery et al., "Efficiently Scaling Transformer Inference," \emph{Proceedings of Machine Learning and Systems (MLSys)}, 2023.
+\bibitem{r3} W. Kwon, Z. Li, S. Zhuang et al., "Efficient Memory Management for Large Language Model Serving with PagedAttention," \emph{Proceedings of the 29th ACM Symposium on Operating Systems Principles (SOSP)}, 2023.
+\bibitem{r4} L. Zheng, L. Yin, Z. Xie et al., "SGLang: Efficient Execution of Structured Language Model Programs," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2024.
+\bibitem{r5} Y. Sheng, L. Zheng, B. Yuan et al., "FlexGen: High-Throughput Generative Inference of Large Language Models with a Single GPU," \emph{Proceedings of the 40th International Conference on Machine Learning (ICML)}, 2023.
+\bibitem{r6} R. Y. Aminabadi, S. Rajbhandari, A. A. Awan et al., "DeepSpeed-Inference: Enabling Efficient Inference of Transformer Models at Unprecedented Scale," \emph{Proceedings of the International Conference for High Performance Computing, Networking, Storage and Analysis (SC)}, 2022.
+\bibitem{r7} S. Rajbhandari, O. Ruwase, J. Rasley, S. Smith, Y. He, "ZeRO-Infinity: Breaking the GPU Memory Wall for Extreme Scale Deep Learning," \emph{Proceedings of the International Conference for High Performance Computing, Networking, Storage and Analysis (SC)}, 2021.
+\bibitem{r8} W. Lee, J. Lee, J. Seo, J. Sim, "InfiniGen: Efficient Generative Inference of Large Language Models with Dynamic KV Cache Management," \emph{18th USENIX Symposium on Operating Systems Design and Implementation (OSDI)}, 2024.
+\bibitem{r9} B. Gao, Z. He, P. Sharma et al., "Cost-Efficient Large Language Model Serving for Multi-turn Conversations with CachedAttention," \emph{USENIX Annual Technical Conference (ATC)}, 2024.
+\bibitem{r10} R. Qin, Z. Li, W. He et al., "Mooncake: Trading More Storage for Less Computation -- A KVCache-centric Architecture for Serving LLM Chatbot," \emph{23rd USENIX Conference on File and Storage Technologies (FAST)}, 2025.
+\bibitem{r11} Y. Liu, H. Li, Y. Cheng et al., "CacheGen: KV Cache Compression and Streaming for Fast Large Language Model Serving," \emph{Proceedings of the ACM SIGCOMM Conference}, 2024.
+\bibitem{r12} S. Feng, H. Li, K. Du et al., "AdaptCache: KV Cache Native Storage Hierarchy for Low-Delay and High-Quality Language Model Serving," \emph{SOSP Workshop on Big Memory (BigMem)}, 2025, arXiv:2509.00105.
+\bibitem{r13} Z. Xie, Z. Xu, M. Zhao et al., "Strata: Hierarchical Context Caching for Long Context Language Model Serving," \emph{20th USENIX Symposium on Operating Systems Design and Implementation (OSDI)}, 2026, arXiv:2508.18572.
+\bibitem{r14} H. Sun, L. W. Chang, W. Bao et al., "ShadowKV: KV Cache in Shadows for High-Throughput Long-Context LLM Inference," \emph{Proceedings of the 42nd International Conference on Machine Learning (ICML)}, 2025, pp. 57355-57373.
+\bibitem{r15} Z. Zhang, Y. Sheng, T. Zhou et al., "H2O: Heavy-Hitter Oracle for Efficient Generative Inference of Large Language Models," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+\bibitem{r16} Z. Liu, A. Desai, F. Liao et al., "Scissorhands: Exploiting the Persistence of Importance Hypothesis for LLM KV Cache Compression at Test Time," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+\bibitem{r17} G. Xiao, Y. Tian, B. Chen, S. Han, M. Lewis, "Efficient Streaming Language Models with Attention Sinks," \emph{International Conference on Learning Representations (ICLR)}, 2024.
+\bibitem{r18} S. Ge, Y. Zhang, L. Liu, M. Zhang, J. Han, J. Gao, "Model Tells You What to Discard: Adaptive KV Cache Compression for LLMs," \emph{International Conference on Learning Representations (ICLR)}, 2024.
+\bibitem{r19} Y. Li, Y. Huang, B. Yang et al., "SnapKV: LLM Knows What You Are Looking for Before Generation," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2024.
+\bibitem{r20} J. Tang, Y. Zhao, K. Zhu, G. Xiao, B. Kasikci, S. Han, "QUEST: Query-Aware Sparsity for Efficient Long-Context LLM Inference," \emph{Proceedings of the 41st International Conference on Machine Learning (ICML)}, 2024.
+\bibitem{r21} C. Xiao, P. Zhang, X. Han et al., "InfLLM: Training-Free Long-Context Extrapolation for LLMs with an Efficient Context Memory," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2024.
+\bibitem{r22} Z. Liu, J. Yuan, H. Jin et al., "KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache," \emph{Proceedings of the 41st International Conference on Machine Learning (ICML)}, 2024.
+\bibitem{r23} C. Hooper, S. Kim, H. Mohammadzadeh et al., "KVQuant: Towards 10 Million Context Length LLM Inference with KV Cache Quantization," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2024.
+\bibitem{r24} G. Xiao, J. Lin, M. Seznec, H. Wu, J. Demouth, S. Han, "SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models," \emph{Proceedings of the 40th International Conference on Machine Learning (ICML)}, 2023.
+\bibitem{r25} J. Ainslie, J. Lee-Thorp, M. de Jong, Y. Zemlyanskiy, F. Lebrón, S. Sanghai, "GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints," \emph{Proceedings of the Conference on Empirical Methods in Natural Language Processing (EMNLP)}, 2023.
+\bibitem{r26} A. Mohtashami, M. Jaggi, "Random-Access Infinite Context Length for Transformers," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+\bibitem{r27} C. P. Hsieh, S. Sun, S. Kriman et al., "RULER: What's the Real Context Size of Your Long-Context Language Models?," \emph{Conference on Language Modeling (COLM)}, 2024.
+\bibitem{r28} Y. Bai, X. Lv, J. Zhang et al., "LongBench: A Bilingual, Multitask Benchmark for Long Context Understanding," \emph{Proceedings of the 62nd Annual Meeting of the Association for Computational Linguistics (ACL)}, 2024.
+\bibitem{r29} J. Su, M. Ahmed, Y. Lu, S. Pan, W. Bo, Y. Liu, "RoFormer: Enhanced Transformer with Rotary Position Embedding," \emph{Neurocomputing}, 2024.
+\bibitem{r30} T. Dao, "FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning," \emph{International Conference on Learning Representations (ICLR)}, 2024.
+\bibitem{r31} Qwen Team, "Qwen2.5 Technical Report," \emph{arXiv preprint arXiv:2412.15115}, 2024.
+\bibitem{r32} T. Wolf, L. Debut, V. Sanh et al., "Transformers: State-of-the-Art Natural Language Processing," \emph{Proceedings of the Conference on Empirical Methods in Natural Language Processing: System Demonstrations}, 2020.
+\bibitem{r33} A. Paszke, S. Gross, F. Massa et al., "PyTorch: An Imperative Style, High-Performance Deep Learning Library," \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2019.
+\end{thebibliography}
+\end{document}

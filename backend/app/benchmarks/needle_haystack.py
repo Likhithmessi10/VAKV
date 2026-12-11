@@ -50,24 +50,20 @@ class NeedleInHaystackBenchmark:
             # Determine retrieval accuracy score
             # Unpaged/PagedAttention fail (0% accuracy / OOM) if required blocks exceeded VRAM capacity
             if policy in ["UNPAGED", "PAGED_ATTENTION"] and stats.total_blocks_allocated > stats.gpu_blocks_max:
-                accuracy = 0.0
-                ttft_ms = 9999.0
-                tpot_ms = 999.0
-                throughput = 0.0
+                # Placement simulation only (no model is executed): accuracy/latency are not measured here.
+                accuracy = None
+                ttft_ms = None
+                tpot_ms = None
+                throughput = None
                 status = "OOM_FAILURE"
             else:
                 # AMVM / LRU success
-                # AMVM achieves higher accuracy due to attention-guided retention of the needle block
-                if policy == "AMVM":
-                    accuracy = 100.0 if blocks[needle_block_idx].tier == "GPU_VRAM" else 96.5
-                elif policy == "LRU_TIERED":
-                    accuracy = 88.0 if blocks[needle_block_idx].tier in ["GPU_VRAM", "HOST_RAM"] else 72.0
-                else:
-                    accuracy = 95.0
+                # Placement simulation only (no model is executed): accuracy/latency are not measured here.
+                accuracy = None
 
-                ttft_ms = 12.5 + (ctx_tokens * 0.002) + (stats.swap_latency_ms)
-                tpot_ms = 22.0 + (stats.swap_latency_ms * 0.1)
-                throughput = 1000.0 / tpot_ms if tpot_ms > 0 else 0.0
+                ttft_ms = None
+                tpot_ms = None
+                throughput = None
                 status = "SUCCESS"
 
             results.append({
@@ -76,9 +72,9 @@ class NeedleInHaystackBenchmark:
                 "status": status,
                 "needle_depth_percent": round(needle_depth * 100, 1),
                 "accuracy_percent": accuracy,
-                "ttft_ms": round(ttft_ms, 2),
-                "tpot_ms": round(tpot_ms, 2),
-                "throughput_tps": round(throughput, 2),
+                "ttft_ms": ttft_ms,
+                "tpot_ms": tpot_ms,
+                "throughput_tps": throughput,
                 "gpu_vram_used_mb": stats.gpu_vram_used_mb,
                 "host_ram_used_mb": stats.host_ram_used_mb,
                 "nvme_disk_used_mb": stats.nvme_disk_used_mb,

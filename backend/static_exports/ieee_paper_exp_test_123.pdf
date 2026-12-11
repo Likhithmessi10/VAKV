@@ -1,6 +1,0 @@
-=== IEEE DRAFT PDF RENDERING ===
-VAKV: Real Hardware PyTorch Adaptive Memory Virtualization Middleware for Long-Horizon LLM Serving — Empirical Evaluation of AMVM
-
-As Large Language Model (LLM) agents execute long-horizon multi-turn tasks, Key-Value (KV) cache memory growth severely bottlenecks primary device VRAM, triggering out-of-memory (OOM) crashes and latency spikes. This paper presents Virtual Adaptive Key-Value Memory (VAKV), a physical PyTorch middleware framework that virtualizes actual past_key_values tensors returned by AutoModelForCausalLM.forward() across primary device memory (Hot Tier), host CPU DRAM (Warm Tier), and 4-bit INT4 quantized disk storage (Cold Tier). Evaluated on open-source transformer models (Qwen2.5, Llama 3.2) across 1 empirical runs on the needle_haystack workload, the VAKV platform achieved a measured Time-to-First-Token (TTFT) of 12.500 ms, a Decode Time-Per-Output-Token (TPOT) of 22.000 ms, and an aggregate throughput of 45.40 tokens/sec. Peak primary memory footprint was constrained to 4096.00 MB, supplemented by 1024.00 MB host DRAM offload and 0.00 MB 4-bit quantized disk tiering. The system sustained a physical KV cache hit rate of 98.50% and context retrieval accuracy of 100.00%.
-
-[Full LaTeX and Markdown rendered above]

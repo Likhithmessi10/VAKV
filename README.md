@@ -6,12 +6,27 @@
 [![React](https://img.shields.io/badge/React-18.0+-61DAFB?logo=react&logoColor=black)](https://reactjs.org/)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**VAKV (Virtual Adaptive Key-Value Memory)** is a physical PyTorch middleware framework that virtualizes and manages the exact `past_key_values` tensors returned by HuggingFace Transformer models (`AutoModelForCausalLM.forward()`).
+**VAKV** is a drop-in KV cache for Hugging Face Transformers (`transformers.Cache` subclass, `backend/app/core/vakv/`) that splits each layer's key/value cache into 64-token blocks and places them in three tiers, keeping write-once backing copies so no token is ever discarded:
 
-By evaluating real attention utility scores $S_{\text{attn}}(B_i) = \text{mean}(\text{softmax}(Q \cdot K_i^T / \sqrt{d_{\text{head}}}))$, VAKV dynamically pages KV cache blocks across **3 Memory Tiers**:
-- 🔥 **Hot Tier (Primary Device Memory / VRAM):** High-utility Float16 tensors.
-- 🟡 **Warm Tier (Host CPU DRAM):** Intermediate recency blocks offloaded via `tensor.to('cpu')`.
-- ❄️ **Cold Tier (NVMe Disk Storage):** 4-bit INT4 quantized serialized tensors via `torch.save()`.
+- **Hot:** fp16 blocks in GPU memory.
+- **Warm:** fp16 blocks in pinned host DRAM.
+- **Cold:** INT4 (group-wise, g = 32) blocks in an append-only file on NVMe.
+
+Two decode modes share the same store:
+
+- **Lossless (VAKV-L):** gathers every block in order, just in time per layer; bit-identical to `DynamicCache`.
+- **Sparse (VAKV-S):** attends to a fixed token budget (default 2,048) chosen by a utility score built on a Quest-style query-aware attention bound, plus recency, frequency and attention-sink terms.
+
+### Measured results (RTX 3050 Laptop, 4 GB, Qwen2.5-1.5B; single runs)
+
+| Context | Full-GPU cache | HF layer offload | VAKV-L (lossless) | VAKV-S (sparse) |
+|---|---|---|---|---|
+| 4K: decode ms/token | 68 | 78 | 111 | 121 |
+| 16K: decode ms/token | 2,040 | 226 | 181 | 109 |
+| 31K: decode ms/token | 4,402 | 1,313 | 1,014 | 103 |
+| 31K: peak GPU MB | 4,502 (exceeds VRAM) | 3,648 | 3,691 | 3,427 |
+
+VAKV-S matched the full cache on passkey and multi-key retrieval up to 16K tokens. VAKV is **slower** than the standard cache when the cache fits in memory, and prefetching did not help on a 4 GB GPU. All numbers come from `research/experiments/results/*.jsonl`; see the paper for details and limitations.
 
 ---
 
@@ -56,7 +71,7 @@ source venv/bin/activate
 # Install Python dependencies
 pip install -r requirements.txt
 
-# Run backend test suite (6/6 tests passing)
+# Run backend test suite
 python -m pytest tests
 
 # Launch FastAPI Server
@@ -82,10 +97,22 @@ The UI will automatically open at `http://localhost:5173/`.
 
 ---
 
-## 📑 Easy Project Explanation
+## 📑 Research Paper and Experiments
 
-For a simplified, easy-to-understand breakdown of the problem, solution, accuracy results, and tools used, read our guide:
-📖 **[View Simple Explanation Guide (`paper/EXPLANATION.md`)](paper/EXPLANATION.md)**
+- Paper: [`research/paper/VAKV_IEEE_Paper.pdf`](research/paper/VAKV_IEEE_Paper.pdf) (also `.docx`, and `.tex` + `references.bib` + `figures/` for Overleaf).
+- Reproduce (GPU required, several hours on a laptop):
+
+```bash
+cd research/experiments
+python run_experiments.py fidelity      # bit-exactness of lossless mode
+python run_experiments.py fidelity_tf   # teacher-forced agreement of sparse modes
+python run_experiments.py scaling       # memory/latency 4K-32K
+python run_experiments.py accuracy      # passkey + multi-key retrieval
+python run_experiments.py ablation      # attention budget
+python run_experiments.py ablation_hot  # hot budget x prefetch
+python make_figures.py                  # tables + figures from the JSONL logs
+cd ../paper && python build_paper.py    # DOCX + PDF (needs MS Word) + LaTeX
+```
 
 ---
 
@@ -97,31 +124,10 @@ For a simplified, easy-to-understand breakdown of the problem, solution, accurac
 4. **Cache:** Hit/miss retention stats and prefetch scheduler metrics.
 5. **GPU:** Hardware telemetry monitoring (`psutil`, `torch.cuda`).
 6. **Experiments:** Custom workload configuration & SQLite experiment management.
-7. **Benchmarks:** 8 real hardware stress scenarios (Needle in Haystack, 1K-Turn Conv, Multi-Agent).
+7. **Benchmarks:** placement simulations of 8 workload scenarios (no model is executed; accuracy and latency are not reported here; use `research/experiments` for measured results).
 8. **Comparison:** Side-by-side metric tables (Baseline vs VAKV) with LaTeX table exporter.
-9. **Research Paper:** One-click automated IEEE paper package generator (LaTeX, Markdown, DOCX, BibTeX).
+9. **Research Paper:** draft generator from logged dashboard experiments (author and result placeholders must be reviewed; the submitted paper is built by `research/paper/build_paper.py`).
 10. **Settings:** Target model selector (`Qwen2.5`, `Llama 3.2`) & memory tier threshold configuration.
-
----
-
-## 📝 Generating IEEE Research Paper Package
-
-To programmatically generate a complete 5-page IEEE Conference Paper package:
-
-```bash
-# Run pytest verification
-cd backend
-python -m pytest tests
-
-# Generate IEEE Draft package via API endpoint
-curl -X POST http://127.0.0.1:8000/api/paper/generate?exp_id=exp_demo_1
-```
-
-Generated outputs will be saved in `paper/IEEE/`:
-- `ieee_paper.tex` (Standard IEEEtran double-column LaTeX format)
-- `ieee_paper.md` (Compiled Markdown format)
-- `ieee_paper.docx` (MS Word document)
-- `paper_assets/figures/` (High-resolution 300 DPI Matplotlib charts)
 
 ---
 
@@ -133,7 +139,7 @@ Generated outputs will be saved in `paper/IEEE/`:
 │   ├── app/
 │   │   ├── api/             # FastAPI Endpoint Routers
 │   │   ├── benchmarks/      # Real Hardware Stress Testing Suite
-│   │   ├── core/            # PyTorch Memory Manager & HuggingFace Engine
+│   │   ├── core/            # HF engine; core/vakv/ = the tiered KV cache (cache.py, quant.py, runner.py)
 │   │   └── utils/           # Chart Exporter & Telemetry
 │   ├── tests/               # Backend PyTest Test Suite
 │   └── run.py               # Uvicorn FastAPI Launcher
@@ -143,10 +149,9 @@ Generated outputs will be saved in `paper/IEEE/`:
 │   │   ├── services/        # WebSocket & REST API Connectors
 │   │   └── types/           # TypeScript Data Models
 │   └── package.json
-├── paper/
-│   ├── EXPLANATION.md       # Simple Easy-to-Understand Project Guide
-│   └── IEEE/                # Generated IEEE Research Paper Package
-├── paper_assets/            # High-Resolution Figures, Tables & Equations
+├── research/
+│   ├── experiments/         # GPU experiment harness, raw JSONL logs, figure/table scripts
+│   └── paper/               # IEEE paper (PDF/DOCX/TeX), builder, figures, tables, references
 ├── Dockerfile.backend       # Backend Docker Image Configuration
 ├── Dockerfile.frontend      # Frontend Docker Image Configuration
 ├── docker-compose.yml       # Single-Command Docker Compose Launcher

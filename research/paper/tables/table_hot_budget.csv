@@ -1,0 +1,7 @@
+Hot tokens/layer,Prefetch,TPOT (ms),Peak alloc. (MB),Peak reserved (MB)
+0,no,209.3,3286,3790
+0,yes,1596.5,3311,4116
+1024,no,534.4,3338,3848
+1024,yes,2151.9,3367,4180
+4096,no,727.8,3450,3964
+4096,yes,2001.2,3535,4344

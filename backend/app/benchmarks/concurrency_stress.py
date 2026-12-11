@@ -45,13 +45,12 @@ class ConcurrencyStressBenchmark:
 
             if policy in ["UNPAGED", "PAGED_ATTENTION"] and stats.total_blocks_allocated > stats.gpu_blocks_max:
                 status = "OOM_THROTTLED"
-                throughput = 15.0 * num_agents * 0.1  # Severe degradation / failure
+                throughput = None  # not measured: requests exceeding the simulated GPU capacity are not served
                 served_tokens = stats.gpu_blocks_max * 16
             else:
                 status = "STABLE"
-                # AMVM maintains high hit-rate & overlap prefetching to scale throughput linearly
-                eff_factor = 1.0 if policy == "AMVM" else (0.85 if policy == "LRU_TIERED" else 0.70)
-                throughput = (total_requested_tokens / total_elapsed_s) * eff_factor
+                # measured block-bookkeeping throughput of the placement simulation (no model executed)
+                throughput = total_requested_tokens / total_elapsed_s
                 served_tokens = total_requested_tokens
 
             results.append({

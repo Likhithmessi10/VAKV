@@ -37,16 +37,18 @@ class AgentBenchRunner:
             stats = mm.get_stats()
 
             if policy in ["UNPAGED", "BASELINE"] and stats.total_blocks_allocated > stats.gpu_blocks_max:
-                accuracy = 0.0
-                ttft_ms = 9999.0
-                tpot_ms = 999.0
-                throughput = 0.0
+                # Placement simulation only (no model is executed): accuracy/latency are not measured here.
+                accuracy = None
+                ttft_ms = None
+                tpot_ms = None
+                throughput = None
                 status = "OOM_FAILURE"
             else:
-                accuracy = 96.8 if policy == "AMVM" else 87.2
-                ttft_ms = 16.0 + (accumulated_tokens * 0.0022) + stats.swap_latency_ms
-                tpot_ms = 20.5 + (stats.swap_latency_ms * 0.07)
-                throughput = 1000.0 / tpot_ms if tpot_ms > 0 else 0.0
+                # Placement simulation only (no model is executed): accuracy/latency are not measured here.
+                accuracy = None
+                ttft_ms = None
+                tpot_ms = None
+                throughput = None
                 status = "SUCCESS"
 
             results.append({
@@ -56,9 +58,9 @@ class AgentBenchRunner:
                 "policy": policy,
                 "status": status,
                 "accuracy_percent": accuracy,
-                "ttft_ms": round(ttft_ms, 2),
-                "tpot_ms": round(tpot_ms, 2),
-                "throughput_tps": round(throughput, 2),
+                "ttft_ms": ttft_ms,
+                "tpot_ms": tpot_ms,
+                "throughput_tps": throughput,
                 "gpu_vram_used_mb": stats.gpu_vram_used_mb,
                 "host_ram_used_mb": stats.host_ram_used_mb,
                 "nvme_disk_used_mb": stats.nvme_disk_used_mb,

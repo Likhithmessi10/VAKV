@@ -1,0 +1,180 @@
+{
+ "header": [
+  "Model",
+  "Context",
+  "Method",
+  "Top-1 agreement (%)",
+  "Mean KL (nats)"
+ ],
+ "rows": [
+  [
+   "Qwen2.5-0.5B",
+   4055,
+   "VAKV-L (lossless)",
+   "100.0",
+   "0.000"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   4055,
+   "VAKV-S (utility)",
+   "95.3",
+   "0.015"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   4055,
+   "VAKV-S (fp16 cold)",
+   "95.3",
+   "0.015"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   4055,
+   "Attention-only",
+   "95.3",
+   "0.013"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   4055,
+   "Recency-only",
+   "92.2",
+   "0.066"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   4055,
+   "Sink+window",
+   "90.6",
+   "0.049"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   8151,
+   "VAKV-L (lossless)",
+   "100.0",
+   "0.000"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   8151,
+   "VAKV-S (utility)",
+   "89.1",
+   "0.054"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   8151,
+   "VAKV-S (fp16 cold)",
+   "89.1",
+   "0.054"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   8151,
+   "Attention-only",
+   "93.8",
+   "0.038"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   8151,
+   "Recency-only",
+   "79.7",
+   "0.214"
+  ],
+  [
+   "Qwen2.5-0.5B",
+   8151,
+   "Sink+window",
+   "89.1",
+   "0.102"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   4055,
+   "VAKV-L (lossless)",
+   "100.0",
+   "0.000"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   4055,
+   "VAKV-S (utility)",
+   "96.9",
+   "0.014"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   4055,
+   "VAKV-S (fp16 cold)",
+   "96.9",
+   "0.014"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   4055,
+   "Attention-only",
+   "95.3",
+   "0.008"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   4055,
+   "Recency-only",
+   "84.4",
+   "0.114"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   4055,
+   "Sink+window",
+   "90.6",
+   "0.026"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   8151,
+   "VAKV-L (lossless)",
+   "100.0",
+   "0.000"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   8151,
+   "VAKV-S (utility)",
+   "89.1",
+   "0.098"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   8151,
+   "VAKV-S (fp16 cold)",
+   "89.1",
+   "0.097"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   8151,
+   "Attention-only",
+   "84.4",
+   "0.256"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   8151,
+   "Recency-only",
+   "82.8",
+   "0.347"
+  ],
+  [
+   "Qwen2.5-1.5B",
+   8151,
+   "Sink+window",
+   "73.4",
+   "0.387"
+  ]
+ ],
+ "caption": "Teacher-forced agreement with the full cache (64 steps)"
+}

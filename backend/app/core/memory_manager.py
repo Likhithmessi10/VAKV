@@ -7,8 +7,21 @@ import psutil
 from typing import Dict, List, Optional, Tuple, Any
 from pydantic import BaseModel, Field
 
+from app.core.vakv.quant import Int4Tensor, quantize_int4, dequantize_int4
+
 TEMP_NVME_DIR = os.path.join(tempfile.gettempdir(), "vakv_nvme_storage")
 os.makedirs(TEMP_NVME_DIR, exist_ok=True)
+
+def _int4_dump(t: torch.Tensor) -> dict:
+    gs = 32 if t.shape[-1] % 32 == 0 else t.shape[-1] - (t.shape[-1] % 2)
+    q = quantize_int4(t.detach().cpu(), group_size=gs)
+    return {"packed": q.packed, "scale": q.scale, "minv": q.minv, "shape": q.shape, "gs": gs}
+
+
+def _int4_load(d: dict) -> torch.Tensor:
+    q = Int4Tensor(d["packed"], d["scale"], d["minv"], tuple(d["shape"]), torch.float16, d["gs"])
+    return dequantize_int4(q)
+
 
 class MemoryTier:
     GPU = "GPU_VRAM"
@@ -310,8 +323,8 @@ class VirtualMemoryManager:
         if target_tier == MemoryTier.GPU:
             if block.disk_file_path and os.path.exists(block.disk_file_path):
                 tensors = torch.load(block.disk_file_path)
-                block.k_tensor = tensors["k"].to(torch.float16)
-                block.v_tensor = tensors["v"].to(torch.float16)
+                block.k_tensor = _int4_load(tensors["k"])
+                block.v_tensor = _int4_load(tensors["v"])
                 try:
                     os.remove(block.disk_file_path)
                 except Exception:
@@ -332,10 +345,9 @@ class VirtualMemoryManager:
 
         elif target_tier == MemoryTier.NVME:
             if block.k_tensor is not None and block.v_tensor is not None:
-                q_k = (block.k_tensor * 127.0).to(torch.int8)
-                q_v = (block.v_tensor * 127.0).to(torch.int8)
+                # group-wise asymmetric INT4 with per-group fp16 scale/min (see app/core/vakv/quant.py)
                 fpath = os.path.join(TEMP_NVME_DIR, f"{block.block_id}.pt")
-                torch.save({"k": q_k, "v": q_v}, fpath)
+                torch.save({"k": _int4_dump(block.k_tensor), "v": _int4_dump(block.v_tensor)}, fpath)
                 block.disk_file_path = fpath
                 block.k_tensor = None
                 block.v_tensor = None

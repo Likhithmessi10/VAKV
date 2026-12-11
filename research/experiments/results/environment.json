@@ -1,0 +1,11 @@
+{
+  "python": "3.10.0",
+  "torch": "2.12.1+cu130",
+  "os": "Windows-10-10.0.26300-SP0",
+  "transformers": "5.14.1",
+  "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU",
+  "gpu_mem_mb": 4095.5,
+  "cuda": "13.0",
+  "host_ram_gb": 15.675926208496094,
+  "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel"
+}

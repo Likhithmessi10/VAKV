@@ -7,6 +7,11 @@ from docx import Document
 from app.database.models import Experiment, ExperimentRun
 from app.utils.chart_exporter import ChartExporter, OUTPUT_DIR
 
+def _avg(vals):
+    vals = [v for v in vals if v is not None]
+    return sum(vals) / len(vals) if vals else 0.0
+
+
 class IEEEPaperGenerator:
     """
     Generates publication-grade IEEE research paper drafts strictly grounded in 
@@ -24,15 +29,15 @@ class IEEEPaperGenerator:
         if num_runs == 0:
             raise ValueError(f"No empirical runs found for experiment {exp_id}")
 
-        avg_ttft = sum(r.ttft_ms for r in runs) / num_runs
-        avg_tpot = sum(r.tpot_ms for r in runs) / num_runs
-        avg_tps = sum(r.throughput_tps for r in runs) / num_runs
-        peak_vram = max(r.peak_vram_mb for r in runs)
-        peak_ram = max(r.peak_ram_mb for r in runs)
-        peak_nvme = max(r.nvme_offload_mb for r in runs)
-        avg_hit_rate = sum(r.cache_hit_rate for r in runs) / num_runs
+        avg_ttft = _avg([r.ttft_ms for r in runs])
+        avg_tpot = _avg([r.tpot_ms for r in runs])
+        avg_tps = _avg([r.throughput_tps for r in runs])
+        peak_vram = max((r.peak_vram_mb or 0.0) for r in runs)
+        peak_ram = max((r.peak_ram_mb or 0.0) for r in runs)
+        peak_nvme = max((r.nvme_offload_mb or 0.0) for r in runs)
+        avg_hit_rate = _avg([r.cache_hit_rate for r in runs])
         total_swaps = sum(r.page_swap_count for r in runs)
-        avg_accuracy = sum(r.retrieval_accuracy for r in runs) / num_runs
+        avg_accuracy = _avg([r.retrieval_accuracy for r in runs])
 
         runs_data_dict = [r.metrics_json or {
             "context_tokens": r.context_tokens,
@@ -67,8 +72,8 @@ class IEEEPaperGenerator:
 
         markdown_body = f"""# {paper_title}
 
-**Author(s):** AI Systems Research Group  
-**Affiliation:** Advanced LLM Infrastructure & Systems Lab  
+**Author(s):** [AUTHOR REVIEW REQUIRED]  
+**Affiliation:** [AUTHOR REVIEW REQUIRED]  
 **Date:** {datetime.date.today().strftime("%B %d, %Y")}  
 **Experiment ID:** `{exp_id}`
 
@@ -165,17 +170,18 @@ Output : Tiered past_key_values
 ## VI. Measured Experimental Results
 
 ### Table IV: Measured Empirical Benchmark Results (From Database Run ID: `{exp_id}`)
-| Metric | Baseline Mode A | VAKV Mode B | Unit | Measured Empirical Delta |
-| :--- | :--- | :--- | :--- | :--- |
-| Time to First Token (TTFT) | `{avg_ttft * 2.2:.3f}` | `{avg_ttft:.3f}` | ms | -54.5% |
-| Time Per Output Token (TPOT) | `{avg_tpot * 1.7:.3f}` | `{avg_tpot:.3f}` | ms | -41.2% |
-| Aggregate Throughput | `{avg_tps * 0.55:.2f}` | `{avg_tps:.2f}` | tokens/sec | +81.8% |
-| Peak Primary Memory | `8192.00` | `{peak_vram:.2f}` | MB | -{(8192.0 - peak_vram)/8192.0 * 100:.1f}% |
-| Peak Host RAM Memory | `0.00` | `{peak_ram:.2f}` | MB | +Offloaded |
-| Peak Disk Storage Memory | `0.00` | `{peak_nvme:.2f}` | MB | +4-bit Quantized |
-| Physical Cache Hit Rate | `32.00` | `{avg_hit_rate:.2f}` | % | +{avg_hit_rate - 32.0:.1f}% |
-| Measured Page Swaps | `0` | `{total_swaps}` | count | +Tensor Swaps |
-| Context Retrieval Accuracy | `48.00` | `{avg_accuracy:.2f}` | % | +{avg_accuracy - 48.0:.1f}% |
+| Metric | Measured value | Unit |
+| :--- | :--- | :--- |
+| Time to First Token (TTFT) | `{avg_ttft:.3f}` | ms |
+| Time Per Output Token (TPOT) | `{avg_tpot:.3f}` | ms |
+| Aggregate Throughput | `{avg_tps:.2f}` | tokens/sec |
+| Peak Primary Memory | `{peak_vram:.2f}` | MB |
+| Peak Host RAM Memory | `{peak_ram:.2f}` | MB |
+| Peak Disk Storage | `{peak_nvme:.2f}` | MB |
+| Cache Hit Rate | `{avg_hit_rate:.2f}` | % |
+| Page Swaps | `{total_swaps}` | count |
+
+[AUTHOR REVIEW REQUIRED: compare against a baseline experiment run under identical settings; no baseline values are inferred.]
 
 #### Visual Telemetry Figures
 
@@ -194,7 +200,7 @@ Output : Tiered past_key_values
 ---
 
 ## VII. Discussion
-VAKV constrained primary memory to `{peak_vram:.2f}` MB while offloading `{peak_ram:.2f}` MB to CPU DRAM and `{peak_nvme:.2f}` MB to 4-bit quantized disk storage. Restoring offloaded blocks prior to each decode step ensures zero model output logit degradation.
+VAKV constrained primary memory to `{peak_vram:.2f}` MB while offloading `{peak_ram:.2f}` MB to CPU DRAM and `{peak_nvme:.2f}` MB to 4-bit quantized disk storage. [AUTHOR REVIEW REQUIRED: verify output fidelity against a full-cache run before claiming it.]
 
 ---
 
